@@ -21,10 +21,16 @@ pub enum Sfx {
     Select,
     Click,
     Defeat,
+    /// Blade on plate armour.
+    Clang,
+    /// Plate torn away.
+    Rend,
+    /// A whole suit falling apart.
+    Collapse,
 }
-const ALL: [Sfx; 10] = [
+const ALL: [Sfx; 13] = [
     Sfx::Step, Sfx::Grind, Sfx::Whoosh, Sfx::Clash, Sfx::Sever, Sfx::Shatter, Sfx::Bell,
-    Sfx::Select, Sfx::Click, Sfx::Defeat,
+    Sfx::Select, Sfx::Click, Sfx::Defeat, Sfx::Clang, Sfx::Rend, Sfx::Collapse,
 ];
 
 #[derive(Message)]
@@ -135,6 +141,30 @@ fn synth(s: Sfx) -> Vec<f32> {
             }
             s
         }),
+        Sfx::Clang => render(1.8, |t, n| {
+            // A hollow shell: a dull knock under long, beating overtones.
+            strike(t, 318.0, &[1.0, 1.47, 2.09, 2.13, 2.98, 4.17, 5.43, 7.1], 3.4) * 0.8
+                + strike(t, 97.0, &[1.0, 1.9], 16.0) * 1.2
+                + n * 0.9 * (-t * 70.0).exp()
+        }),
+        Sfx::Rend => render(1.3, |t, n| {
+            let squeal = sine(t, 900.0 + 700.0 * t + 40.0 * sine(t, 31.0)) * a.run(n, 900.0).abs();
+            squeal * 5.0 * (-t * 7.0).exp() + n * 0.8 * (-t * 24.0).exp()
+                + strike(t, 240.0, &[1.0, 1.58, 2.24, 3.71, 5.2], 6.0) * 0.8
+        }),
+        Sfx::Collapse => render(2.8, |t, n| {
+            // The break, then plates ringing as they bounce and settle.
+            let mut s = a.run(n, 600.0) * 4.0 * (-t * 7.0).exp() + n * 0.7 * (-t * 20.0).exp()
+                + sine(t, 55.0) * (-t * 6.0).exp();
+            for i in 0..18 {
+                let at = 0.1 + hash(i + 170).powi(2) * 1.6;
+                if t > at {
+                    let f = 260.0 + hash(i + 1900) * 900.0;
+                    s += strike(t - at, f, &[1.0, 1.49, 2.13, 3.4], 9.0) * 0.5 * (1.0 - at * 0.45);
+                }
+            }
+            s
+        }),
         Sfx::Bell => render(3.0, |t, _| {
             strike(t, 196.0, &[1.0, 2.01, 2.4, 3.02, 4.1, 5.4], 1.3) * (t * 300.0).min(1.0)
         }),
@@ -209,8 +239,8 @@ fn play(
             continue;
         }
         let gain = match s {
-            Sfx::Shatter => 0.95,
-            Sfx::Clash | Sfx::Sever => 0.6,
+            Sfx::Shatter | Sfx::Collapse => 0.95,
+            Sfx::Clash | Sfx::Sever | Sfx::Clang | Sfx::Rend => 0.6,
             Sfx::Click | Sfx::Select => 0.22,
             Sfx::Grind => 0.25,
             _ => 0.45,

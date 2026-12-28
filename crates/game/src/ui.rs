@@ -4,6 +4,7 @@
 use crate::camera::Director;
 use crate::lessons::{Course, LESSONS};
 use crate::play::{Begin, Bracket, Match, Mode, Setup, Submit, Wish};
+use crate::sculpt::Skin;
 use crate::sound::{Mixer, Play, Sfx};
 use crate::stage::{Cinematics, Stage};
 use crate::think::Thinker;
@@ -65,6 +66,7 @@ enum Opt {
     Rival,
     Humans,
     Hints,
+    Skin,
 }
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 enum Act {
@@ -183,7 +185,7 @@ fn frame(node: Node) -> impl Bundle {
 fn option_text(o: Opt, s: &Setup) -> (&'static str, String) {
     match o {
         Opt::Level => ("Opponent", s.level.name().into()),
-        Opt::Side => ("Your army", ["Alabaster (white)", "Basalt (black)", "Let fate decide"][s.side].into()),
+        Opt::Side => ("Your army", ["White", "Black", "Let fate decide"][s.side].into()),
         Opt::Clock => ("Clock", CONTROLS[s.control].name.into()),
         Opt::Fights => (
             "Fights",
@@ -194,6 +196,11 @@ fn option_text(o: Opt, s: &Setup) -> (&'static str, String) {
             }
             .into(),
         ),
+        Opt::Skin => ("Pieces", match s.skin {
+            Skin::Stone => "Marble and basalt",
+            Skin::Plate => "Light and dark plate armour",
+        }
+        .into()),
         Opt::Hints => ("Hints", if s.hints { "Every move" } else { "Only when asked" }.into()),
         Opt::Rival => ("Rival", if s.versus_cpu { "Computer" } else { "Second player" }.into()),
         Opt::Humans => ("Entrants", if s.humans == 1 { "One player" } else { "Two players" }.into()),
@@ -215,6 +222,7 @@ fn cycle(o: Opt, s: &mut Setup, by: i32) {
             let all = [Cinematics::Full, Cinematics::Brief, Cinematics::Off];
             s.fights = all[turn(all.iter().position(|x| *x == s.fights).unwrap(), 3)];
         }
+        Opt::Skin => s.skin = if s.skin == Skin::Stone { Skin::Plate } else { Skin::Stone },
         Opt::Hints => s.hints = !s.hints,
         Opt::Rival => s.versus_cpu = !s.versus_cpu,
         Opt::Humans => s.humans = 3 - s.humans,
@@ -263,29 +271,29 @@ fn rebuild(
             let (h, s, opts): (_, _, &[Opt]) = match setup.mode {
                 Mode::Solo => (
                     "Challenge the statues", "One player against the computer",
-                    &[Opt::Level, Opt::Side, Opt::Hints, Opt::Clock, Opt::Fights],
+                    &[Opt::Level, Opt::Side, Opt::Hints, Opt::Clock, Opt::Skin, Opt::Fights],
                 ),
                 Mode::Duel => (
                     "Two players", "Share the board; the camera swings round each turn",
-                    &[Opt::Clock, Opt::Hints, Opt::Fights],
+                    &[Opt::Clock, Opt::Hints, Opt::Skin, Opt::Fights],
                 ),
                 Mode::Speed if setup.versus_cpu => (
                     "Speed chess", "The clock stops while statues move and fight",
-                    &[Opt::Clock, Opt::Rival, Opt::Level, Opt::Side, Opt::Hints, Opt::Fights],
+                    &[Opt::Clock, Opt::Rival, Opt::Level, Opt::Side, Opt::Hints, Opt::Skin, Opt::Fights],
                 ),
                 Mode::Speed => (
                     "Speed chess", "The clock stops while statues move and fight",
-                    &[Opt::Clock, Opt::Rival, Opt::Hints, Opt::Fights],
+                    &[Opt::Clock, Opt::Rival, Opt::Hints, Opt::Skin, Opt::Fights],
                 ),
                 Mode::Tournament => (
                     "Tournament", "Eight entrants, single elimination; draws are replayed",
-                    &[Opt::Humans, Opt::Clock, Opt::Fights],
+                    &[Opt::Humans, Opt::Clock, Opt::Skin, Opt::Fights],
                 ),
                 // Lessons start straight away, without a set-up screen.
                 Mode::Tutorial => ("Learn to play", "", &[]),
                 Mode::Exhibition => (
                     "Exhibition", "The computer plays both armies",
-                    &[Opt::Level, Opt::Clock, Opt::Fights],
+                    &[Opt::Level, Opt::Clock, Opt::Skin, Opt::Fights],
                 ),
             };
             heading = h.into();
@@ -328,6 +336,7 @@ fn rebuild(
                     items.push(("Resign".into(), Act::Wish(Wish::Resign)));
                 }
             }
+            items.push((String::new(), Act::Cycle(Opt::Skin)));
             items.extend([
                 (format!("Guided camera: {}", on(director.auto)), Act::AutoCam),
                 (format!("Sound: {}", on(mixer.on)), Act::Sound),

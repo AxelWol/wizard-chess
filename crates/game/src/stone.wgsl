@@ -24,6 +24,8 @@ struct Stone {
     params: vec4<f32>,
     // ember level, crack glow, wetness, 1 for broken pieces
     state: vec4<f32>,
+    // 1 for plate armour
+    skin: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> stone: Stone;
 
@@ -68,7 +70,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let foot = max(length(dpdx(p)), length(dpdy(p)));
 
     let ao = in.color.r;
-    let wear = in.color.g;
+    let wear = min(in.color.g, 1.0);
+    let bare = smoothstep(1.2, 1.8, in.color.g);
+    let plate = stone.skin.x;
     let metal = smoothstep(0.4, 0.6, in.color.b);
     let ember = smoothstep(0.4, 0.6, in.color.a);
 
@@ -90,6 +94,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     color = mix(color, color * 1.35 + 0.02, wear * 0.35 * (1.0 - grime));
     var rough = clamp(stone.params.y + (grain - 0.45) * 0.3 + pits * 0.3 + grime * 0.25 - vein * 0.1, 0.06, 1.0);
 
+    if plate > 0.5 {
+        // Steel: brushed grain, fine scratches, tarnish that gathers in the seams.
+        let brush = noise(vec3(p.x * 7.0, p.y * 95.0, p.z * 7.0)) * (1.0 - smoothstep(0.3, 0.9, foot * 95.0));
+        let line = abs(noise(vec3(p.x * 9.0 + p.y * 14.0, p.y * 3.0, p.z * 9.0)) * 2.0 - 1.0);
+        let scratch = (1.0 - smoothstep(0.0, 0.05, line)) * smoothstep(0.5, 0.7, drift);
+        let tarnish = smoothstep(0.5, 0.75, drift) * 0.35 + grime * 0.8;
+        color = stone.base.rgb * (0.88 + 0.2 * brush);
+        color = mix(color, color * vec3(0.42, 0.36, 0.3), clamp(tarnish, 0.0, 1.0));
+        color = mix(color, color * 1.4 + 0.05, wear * 0.45 + scratch * 0.35);
+        color = mix(color, vec3(0.82, 0.8, 0.77) * (0.7 + 0.5 * brush), bare * 0.85);
+        rough = clamp(stone.params.y + tarnish * 0.3 + brush * 0.12 + scratch * 0.15 + bare * 0.12, 0.12, 0.8);
+    }
+
     // Bronze: bright on edges, tarnished in recesses.
     let patina = smoothstep(0.45, 0.95, drift * 0.8 + (1.0 - ao) * 0.7 + pits * 0.2 - wear * 0.25);
     let bronze = mix(stone.trim_color.rgb * (0.8 + 0.4 * grain), stone.trim_color.rgb * vec3(0.22, 0.3, 0.27), patina);
@@ -105,7 +122,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     rough = mix(rough, 0.05, wet);
 
     // Bump from the same detail that drives colour (screen-space derivatives).
-    let height = (grain * 0.35 - pits * 0.9 - vein * 0.3 + drift * 0.4) * stone.params.w * (1.0 - wet) * mix(1.0, 0.35, metal);
+    let relief = mix(grain * 0.35 - pits * 0.9 - vein * 0.3, fbm(p * 3.5, 2, foot * 3.5) * 1.6, plate) + drift * 0.4;
+    let height = relief * stone.params.w * (1.0 - wet) * mix(1.0, 0.35, metal);
     let wp = in.world_position.xyz;
     let n = normalize(pbr.world_normal);
     let sx = dpdx(wp);
@@ -128,7 +146,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let hot = ember * heat * flicker * mix(1.0, web * 1.3 + 0.015, stone.state.w) + crack;
     pbr.material.base_color = vec4(mix(color, vec3(0.02), (ember - raw) * 0.8), 1.0);
     pbr.material.perceptual_roughness = mix(rough, 0.85, ember);
-    pbr.material.metallic = metal * 0.82 * (1.0 - ember);
+    pbr.material.metallic = max(metal * 0.82, plate * 0.95) * (1.0 - ember);
     pbr.material.reflectance = vec3(0.5);
     pbr.diffuse_occlusion = pbr.diffuse_occlusion * ao;
     pbr.specular_occlusion = pbr.specular_occlusion * mix(ao, 1.0, 0.25);

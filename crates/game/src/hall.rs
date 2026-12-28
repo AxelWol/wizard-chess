@@ -1,6 +1,6 @@
 //! The drowned observatory: board, architecture, orrery, lights and materials.
 
-use crate::sculpt::{hash, lathe, stoned, sweep, tile};
+use crate::sculpt::{Skin, hash, lathe, stoned, sweep, tile};
 use bevy::asset::{RenderAssetUsages, embedded_asset};
 use bevy::image::ImageSampler;
 use bevy::light::{FogVolume, NotShadowCaster, NotShadowReceiver, VolumetricLight};
@@ -27,6 +27,8 @@ pub struct StoneData {
     pub params: Vec4,
     /// ember level, crack glow, wetness, 1 for broken pieces (glow only in cracks)
     pub state: Vec4,
+    /// x: 1 for plate armour, 0 for stone
+    pub skin: Vec4,
 }
 #[derive(Asset, AsBindGroup, Clone, Debug, Default, Reflect)]
 pub struct StoneExt {
@@ -57,6 +59,7 @@ pub fn army(side: Side) -> StoneData {
             glow: rgb(1.5, 4.0, 7.5),
             params: Vec4::new(3.2, 0.33, 0.85, 0.006),
             state: Vec4::new(1.0, 0.0, 0.0, 0.0),
+            skin: Vec4::ZERO,
         },
         Side::Black => StoneData {
             base: rgb(0.06, 0.056, 0.06),
@@ -65,6 +68,31 @@ pub fn army(side: Side) -> StoneData {
             glow: rgb(9.0, 2.2, 0.35),
             params: Vec4::new(3.6, 0.27, 0.6, 0.006),
             state: Vec4::new(1.0, 0.0, 0.0, 0.0),
+            skin: Vec4::ZERO,
+        },
+    }
+}
+
+/// The same armies in either skin. Plate is polished steel with gilt edges, or
+/// blackened steel with copper ones.
+pub fn livery(skin: Skin, side: Side) -> StoneData {
+    let stone = army(side);
+    let skin_flag = Vec4::X;
+    match (skin, side) {
+        (Skin::Stone, _) => stone,
+        (Skin::Plate, Side::White) => StoneData {
+            base: rgb(0.74, 0.76, 0.79),
+            trim: rgb(0.95, 0.68, 0.28),
+            params: Vec4::new(3.2, 0.2, 0.0, 0.003),
+            skin: skin_flag,
+            ..stone
+        },
+        (Skin::Plate, Side::Black) => StoneData {
+            base: rgb(0.2, 0.205, 0.23),
+            trim: rgb(0.9, 0.36, 0.17),
+            params: Vec4::new(3.2, 0.24, 0.0, 0.003),
+            skin: skin_flag,
+            ..stone
         },
     }
 }

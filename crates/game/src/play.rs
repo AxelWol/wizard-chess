@@ -3,7 +3,7 @@
 use crate::camera::{Director, Shot, Stop};
 use crate::hall::{Look, square_at, square_pos};
 use crate::lessons::{Course, LESSONS};
-use crate::sculpt::skeleton;
+use crate::sculpt::{Skin, skeleton};
 use crate::sound::{Play, Sfx};
 use crate::stage::{Cinematics, Curtain, Order, Skip, Stage};
 use crate::statues::{Field, Library, Statue, home_yaw, muster};
@@ -41,12 +41,15 @@ pub struct Setup {
     pub fights: Cinematics,
     /// Suggest a move every turn instead of only when asked.
     pub hints: bool,
+    /// Stone statues or plate armour.
+    pub skin: Skin,
 }
 impl Default for Setup {
     fn default() -> Self {
         Setup {
             mode: Mode::Solo, level: Level::Adept, versus_cpu: true, side: 0, control: 0,
             humans: 1, fights: Cinematics::Full, hints: false,
+            skin: Skin::Stone,
         }
     }
 }
@@ -203,7 +206,11 @@ fn begin(
         }
         Mode::Exhibition => {
             seats = [Seat::Cpu(setup.level); 2];
-            names = ["The Alabaster Host", "The Basalt Host"].map(String::from);
+            names = match setup.skin {
+                Skin::Stone => ["The Alabaster Host", "The Basalt Host"],
+                Skin::Plate => ["The Bright Host", "The Dark Host"],
+            }
+            .map(String::from);
         }
         Mode::Tutorial => stage.style = Cinematics::Brief,
         Mode::Duel => names = ["Player One", "Player Two"].map(String::from),

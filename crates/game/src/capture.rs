@@ -4,6 +4,7 @@
 //! Scenes: `title`, `setup`, `help`, `board`, `tour`, `fight:<attacker>:<victim>`,
 //! `exhibition`, `tournament`, `promote`. The program exits after the last picture.
 //! `lesson:<n>` opens the tutorial at that lesson; `hints` turns on every-move hints.
+//! `--fast` uses the lighter picture and `--armour` the plate skin.
 //! Two scenes are checks: `soak` plays fast computer games and compares the statues
 //! with the rules after every move; `hands` plays moves through simulated devices.
 
@@ -35,6 +36,9 @@ pub fn install(app: &mut App) {
     let Some(scene) = get("--scene") else { return };
     if args.iter().any(|a| a == "--fast") {
         app.world_mut().resource_mut::<crate::camera::Director>().fast = true;
+    }
+    if args.iter().any(|a| a == "--armour") {
+        app.world_mut().resource_mut::<Setup>().skin = crate::sculpt::Skin::Plate;
     }
     app.insert_resource(Script {
         scene,
@@ -182,6 +186,9 @@ fn run(
 ) {
     let scene = s.scene.clone();
     let name = scene.split(':').next().unwrap();
+    if s.step == 4 && lib.skin != setup.skin {
+        return; // The armour is still being forged.
+    }
     s.step += 1;
     match s.step {
         5 => match name {

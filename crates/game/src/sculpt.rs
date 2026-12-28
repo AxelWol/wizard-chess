@@ -12,6 +12,16 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use chess_core::Kind;
 
+mod armour;
+
+/// What the armies are made of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Default)]
+pub enum Skin {
+    #[default]
+    Stone,
+    Plate,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Joint {
     Torso,
@@ -48,6 +58,8 @@ impl Joint {
 const STONE: f32 = 0.0;
 const TRIM: f32 = 1.0;
 const EMBER: f32 = 2.0;
+/// Bare metal where a blade has cut through the finish.
+const SCRAPE: f32 = 3.0;
 
 /// Distance plus material.
 #[derive(Clone, Copy)]
@@ -205,11 +217,14 @@ fn fist(p: Vec3, c: Vec3, r: f32) -> S {
     st(ball(p, c, r * 0.85)).melt(st(knuckles), r * 0.3)
 }
 
-fn sample(k: Kind, j: Joint, p: Vec3) -> S {
+fn sample(skin: Skin, k: Kind, j: Joint, p: Vec3) -> S {
     let s = skeleton(k);
     let sided = matches!(j, Joint::ShoulderL | Joint::ElbowL | Joint::LegL);
     // Mirror right-hand parts onto the left so limbs are modelled once.
     let q = if sided || matches!(j, Joint::Torso | Joint::Head) { p } else { v(-p.x, p.y, p.z) };
+    if skin == Skin::Plate {
+        return armour::suit(k, j, q, s);
+    }
     match k {
         Kind::Pawn => footman(j, q, s),
         Kind::Rook => bastion(j, q, s),
@@ -401,6 +416,17 @@ fn sleeve(p: Vec3) -> f32 {
     (p.x * 60.0 + p.y * 95.0 + p.z * 40.0).sin() * 0.005
 }
 
+/// Staff with a crescent blade, standing at `x`, `z`.
+fn glaive(p: Vec3, x: f32, z: f32) -> S {
+    let c = p - v(x, 1.4, z);
+    let arc = c.yz().length();
+    let crescent = (arc - 0.15).max(-((c - v(0.0, 0.07, 0.0)).yz().length() - 0.135));
+    st(limb(p, v(x, 0.05, z), v(x, 1.27, z), 0.016, 0.016))
+        .or(tr(crescent.max(c.x.abs() - 0.012)))
+        .or(tr(ball(p, v(x, 1.25, z), 0.03)))
+        .or(tr(blade(p, v(x, 0.08, z), v(x, -0.0, z), Vec3::Z, 0.025, 0.02)))
+}
+
 /// Bishop: a veiled prelate with a cleft mitre and a crescent glaive.
 fn prelate(j: Joint, p: Vec3, s: Skeleton) -> S {
     let m = v(p.x.abs(), p.y, p.z);
@@ -438,17 +464,10 @@ fn prelate(j: Joint, p: Vec3, s: Skeleton) -> S {
             .or(fist(p, s.hand + v(0.0, 0.0, 0.03), 0.038)),
         Joint::ElbowR => {
             let (x, z) = (s.hand.x, s.hand.z + 0.03);
-            let c = p - v(x, 1.4, z);
-            let arc = c.yz().length();
-            let crescent =
-                (arc - 0.15).max(-((c - v(0.0, 0.07, 0.0)).yz().length() - 0.135));
             st((limb(p, s.elbow, s.hand, 0.06, 0.074) + sleeve(p)) * 0.8)
                 .carve(ball(p, s.hand + v(0.0, 0.0, 0.03), 0.055), STONE)
                 .or(fist(p, v(x, s.hand.y, z), 0.04))
-                .or(st(limb(p, v(x, 0.05, z), v(x, 1.27, z), 0.016, 0.016)))
-                .or(tr(crescent.max(c.x.abs() - 0.012)))
-                .or(tr(ball(p, v(x, 1.25, z), 0.03)))
-                .or(tr(blade(p, v(x, 0.08, z), v(x, -0.0, z), Vec3::Z, 0.025, 0.02)))
+                .or(glaive(p, x, z))
         }
         Joint::LegR => st(1.0),
     }
@@ -589,7 +608,7 @@ fn bounds(k: Kind, j: Joint) -> Option<(Vec3, Vec3)> {
             _ => (v(-0.21, s.neck.y - 0.2, -0.21), v(0.21, s.height + 0.06, 0.21)),
         },
         Joint::ShoulderL | Joint::ShoulderR => {
-            (s.shoulder.min(s.elbow) - 0.13, s.shoulder.max(s.elbow) + 0.13)
+            (s.shoulder.min(s.elbow) - 0.18, s.shoulder.max(s.elbow) + 0.18)
         }
         Joint::ElbowL | Joint::ElbowR => {
             let (mut a, mut b) = (s.elbow.min(s.hand) - 0.15, s.elbow.max(s.hand) + 0.15);
@@ -611,8 +630,8 @@ fn bounds(k: Kind, j: Joint) -> Option<(Vec3, Vec3)> {
         Joint::LegL if robed => (v(-0.34, -0.02, -0.34), v(0.34, 0.74, 0.34)),
         Joint::LegL | Joint::LegR => match k {
             Kind::Knight => (v(-0.02, -0.02, -0.46), v(0.26, 0.78, -0.1)),
-            Kind::Rook => (v(-0.04, -0.02, -0.16), v(0.3, 0.36, 0.22)),
-            _ => (v(-0.04, -0.02, -0.16), v(0.24, s.hip.y + 0.12, 0.24)),
+            Kind::Rook => (v(-0.04, -0.02, -0.16), v(0.3, 0.42, 0.26)),
+            _ => (v(-0.04, -0.02, -0.16), v(0.24, s.hip.y + 0.12, 0.26)),
         },
     };
     if matches!(j, Joint::ShoulderR | Joint::ElbowR | Joint::LegR) {
@@ -639,22 +658,46 @@ pub struct Statue {
     pub kind: Kind,
     pub parts: Vec<PartMesh>,
     pub fragments: Vec<Fragment>,
+    /// Plate only: the torso after one and two blows, then the battered helm.
+    pub dents: Vec<Mesh>,
 }
 
-pub fn build_statue(kind: Kind, cell: f32) -> Statue {
+pub fn build_statue(skin: Skin, kind: Kind, cell: f32) -> Statue {
     let skel = skeleton(kind);
+    let steel = skin == Skin::Plate;
+    let rough = if steel { 0.0 } else { 1.0 };
     let parts = Joint::ALL
         .into_iter()
         .filter_map(|joint| {
             let (a, b) = bounds(kind, joint)?;
             let seed = kind as u32 as f32 * 7.3 + joint as u32 as f32 * 1.7;
             let f = |p: Vec3| {
-                let s = sample(kind, joint, p);
-                S { d: s.d + chisel(p), m: s.m }
+                let s = sample(skin, kind, joint, p);
+                S { d: s.d + chisel(p) * rough, m: s.m }
             };
             Some(PartMesh { joint, mesh: polygonize(&f, a, b, cell, skel.pivot(joint), seed)? })
         })
         .collect();
+
+    // A battered helm also sits askew.
+    let bent = |joint: Joint, p: Vec3| {
+        let skew = if joint == Joint::Head { (p.y - skel.neck.y) * 0.16 } else { 0.0 };
+        sample(skin, kind, joint, p + Vec3::X * skew)
+    };
+    let hurt = |joint: Joint, blows: u8| {
+        armour::Dents::strike(&|p| bent(joint, p), kind, joint, if steel { blows } else { 0 })
+    };
+    let dents = [(Joint::Torso, 1), (Joint::Torso, 2), (Joint::Head, 2)]
+        .into_iter()
+        .filter(|_| steel)
+        .filter_map(|(joint, blows)| {
+            let (a, b) = bounds(kind, joint)?;
+            let marks = hurt(joint, blows);
+            let seed = kind as u32 as f32 * 7.3 + joint as u32 as f32 * 1.7;
+            polygonize(&|p| marks.press(bent(joint, p), p), a, b, cell, skel.pivot(joint), seed)
+        })
+        .collect();
+    let wreck = hurt(Joint::Torso, 2);
 
     // Split the torso into cells around scattered points (a Voronoi fracture).
     let (a, b) = bounds(kind, Joint::Torso).unwrap();
@@ -675,15 +718,24 @@ pub fn build_statue(kind: Kind, cell: f32) -> Statue {
                     let gap = (own - p.distance(*s)) * 0.5;
                     cut = cut.max(gap + (p * (23.0 + n as f32)).element_sum().sin() * 0.006);
                 }
-                let s = sample(kind, Joint::Torso, p);
+                let mut s = wreck.press(sample(skin, kind, Joint::Torso, p), p);
+                if steel {
+                    // Armour is hollow, so it bursts into curved plates with torn edges.
+                    let lining = -(s.d + 0.024);
+                    if lining > s.d {
+                        s = S { d: lining, m: EMBER };
+                    }
+                    return if cut > s.d { S { d: cut, m: SCRAPE } } else { s };
+                }
                 // Fresh break faces still glow from within.
                 if cut > s.d { S { d: cut, m: EMBER } } else { s }
             };
-            let mesh = polygonize(&f, a, b, cell * 1.7, seeds[i], i as f32)?;
+            let fine = if steel { 1.2 } else { 1.7 };
+            let mesh = polygonize(&f, a, b, cell * fine, seeds[i], i as f32)?;
             Some(Fragment { mesh, centre: seeds[i] - pivot })
         })
         .collect();
-    Statue { kind, parts, fragments }
+    Statue { kind, parts, fragments, dents }
 }
 
 /// Small rough stones for debris.
@@ -819,15 +871,20 @@ fn polygonize(
         }
         // Moving inward from a convex edge finds the surface close by on all sides.
         let wear = ((0.02 + f(p - n * 0.02).d) / 0.02).clamp(0.0, 1.0);
-        let m = f(p - n * cell * 0.3).m;
+        // Averaging a few nearby points keeps the edges of inlays smooth.
+        let (t, b) = n.any_orthonormal_pair();
+        let o = cell * 0.55;
+        let near = [Vec3::ZERO, t * o, -t * o, b * o, -b * o].map(|k| f(p + k - n * cell * 0.3).m);
+        let share = |m: f32| near.iter().filter(|x| **x == m).count() as f32 / 5.0;
         let l = p - pivot;
         out.push(l.to_array());
         normals.push(n.to_array());
         colors.push([
             (1.0 - shade).clamp(0.08, 1.0),
-            wear,
-            (m == TRIM) as u32 as f32,
-            (m == EMBER) as u32 as f32,
+            // Above 1 means scraped bare.
+            wear + (2.0 - wear) * share(SCRAPE),
+            share(TRIM),
+            share(EMBER),
         ]);
         uv0.push([l.x, l.y]);
         uv1.push([l.z, seed]);
