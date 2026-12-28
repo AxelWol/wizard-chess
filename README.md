@@ -1,5 +1,7 @@
 # Stonewake
 
+![The Stonewake title screen, with both armies drawn up in the hall](docs/images/title.jpg)
+
 Living chess, written in Rust. Two armies of stone statues fight over a board in a
 drowned observatory: pieces march to their squares, and every capture is a duel that ends
 with the loser cut apart and shattered.
@@ -9,6 +11,16 @@ it, and it is not connected to any book, film or series.
 
 It runs on Windows and in the browser, with mouse, keyboard, touch or an Xbox controller.
 The [manual](MANUAL.md) explains how to play.
+
+## Screenshots
+
+| Marble and basalt | Light and dark plate armour |
+| --- | --- |
+| ![A marble queen cutting into a basalt warhorse](docs/images/queen.jpg) | ![An armoured king bursting a queen's suit of plate](docs/images/armour-shatter.jpg) |
+
+| Hints | Tutorial |
+| --- | --- |
+| ![The board with a suggested knight move ringed in green](docs/images/hint.jpg) | ![The knight lesson, with its explanation above the board](docs/images/lesson.jpg) |
 
 ## Play
 
