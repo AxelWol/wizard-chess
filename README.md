@@ -1,6 +1,8 @@
 # Stonewake
 
-![The Stonewake title screen, with both armies drawn up in the hall](docs/images/title.jpg)
+[![The Stonewake title screen, with both armies drawn up in the hall](docs/images/title.jpg)](https://youtu.be/C5RfwRaeBnM)
+
+**[Watch the five-minute intro video on YouTube](https://youtu.be/C5RfwRaeBnM)**
 
 Living chess, written in Rust. Two armies of stone statues fight over a board in a
 drowned observatory: pieces march to their squares, and every capture is a duel that ends
