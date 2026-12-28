@@ -2,6 +2,7 @@
 
 use crate::camera::{Director, Shot, Stop};
 use crate::hall::{Look, square_at, square_pos};
+use crate::lessons::{Course, LESSONS};
 use crate::sculpt::skeleton;
 use crate::sound::{Play, Sfx};
 use crate::stage::{Cinematics, Curtain, Order, Skip, Stage};
@@ -24,6 +25,7 @@ pub enum Mode {
     Speed,
     Tournament,
     Exhibition,
+    Tutorial,
 }
 
 /// Choices made on the set-up screen.
@@ -37,12 +39,14 @@ pub struct Setup {
     pub control: usize,
     pub humans: u8,
     pub fights: Cinematics,
+    /// Suggest a move every turn instead of only when asked.
+    pub hints: bool,
 }
 impl Default for Setup {
     fn default() -> Self {
         Setup {
             mode: Mode::Solo, level: Level::Adept, versus_cpu: true, side: 0, control: 0,
-            humans: 1, fights: Cinematics::Full,
+            humans: 1, fights: Cinematics::Full, hints: false,
         }
     }
 }
@@ -109,6 +113,7 @@ impl Plugin for PlayPlugin {
         app.init_resource::<Setup>()
             .init_resource::<Bracket>()
             .init_resource::<Thinker>()
+            .init_resource::<Course>()
             .add_message::<Begin>()
             .add_message::<Submit>()
             .add_message::<Wish>()
@@ -180,6 +185,7 @@ fn begin(
     mut bracket: ResMut<Bracket>, mut thinker: ResMut<Thinker>, mut stage: ResMut<Stage>,
     mut field: ResMut<Field>, lib: Res<Library>, old: Query<Entity, With<Statue>>,
     mut director: ResMut<Director>, mut ui: ResMut<Ui>, time: Res<Time<Real>>,
+    mut course: ResMut<Course>,
 ) {
     if events.read().count() == 0 {
         return;
@@ -199,6 +205,7 @@ fn begin(
             seats = [Seat::Cpu(setup.level); 2];
             names = ["The Alabaster Host", "The Basalt Host"].map(String::from);
         }
+        Mode::Tutorial => stage.style = Cinematics::Brief,
         Mode::Duel => names = ["Player One", "Player Two"].map(String::from),
         Mode::Solo | Mode::Speed => {
             if setup.mode == Mode::Speed && !setup.versus_cpu {
@@ -212,7 +219,12 @@ fn begin(
             }
         }
     }
-    let game = Game::default();
+    let game = if setup.mode == Mode::Tutorial {
+        course.missed = false;
+        Game::from_board(chess_core::Board::from_fen(course.lesson().fen).expect("lesson"))
+    } else {
+        Game::default()
+    };
     muster(&mut commands, &lib, &mut field, &old, game.board());
     let seat = if matches!(seats[0], Seat::Cpu(_)) && matches!(seats[1], Seat::Human(_)) {
         PI
@@ -253,7 +265,9 @@ fn wishes(
         match w {
             Wish::Undo => {
                 // Takebacks would undermine a clock or a tournament.
-                if stage.busy() || m.clock.timed() || m.mode == Mode::Tournament {
+                if stage.busy() || m.clock.timed()
+                    || matches!(m.mode, Mode::Tournament | Mode::Tutorial)
+                {
                     continue;
                 }
                 thinker.cancel();
@@ -289,7 +303,9 @@ fn wishes(
                 director.menu = true;
                 muster(&mut commands, &lib, &mut field, &old, &chess_core::Board::start());
                 commands.remove_resource::<Match>();
-                ui.show(Screen::Title);
+                // The end of the tutorial leads straight to a set-up screen.
+                let next = if ui.screen == Screen::Setup { Screen::Setup } else { Screen::Title };
+                ui.show(next);
             }
         }
     }
@@ -440,12 +456,21 @@ fn board_input(
 fn submit(
     mut events: MessageReader<Submit>, mut m: ResMut<Match>, mut stage: ResMut<Stage>,
     field: Res<Field>, statues: Query<&mut Statue>, mut director: ResMut<Director>,
+    mut thinker: ResMut<Thinker>, mut course: ResMut<Course>, mut sounds: MessageWriter<Play>,
 ) {
     for Submit(mv) in events.read() {
         let board = *m.game.board();
+        if m.mode == Mode::Tutorial && !course.lesson().accepts(*mv) {
+            course.missed = true;
+            (m.picked, m.promoting) = (None, None);
+            sounds.write(Play(Sfx::Click));
+            continue;
+        }
         if stage.busy() || !m.game.play(*mv) {
             continue;
         }
+        // A hint still being worked out belongs to the old position.
+        thinker.cancel();
         m.clock.moved(board.turn);
         (m.picked, m.hint, m.promoting, m.wants_hint) = (None, None, None, false);
         director.tour.clear();
@@ -475,6 +500,10 @@ fn after_move(
     let board = *m.game.board();
     let turn = board.turn;
     m.wait = 0.0;
+    if m.mode == Mode::Tutorial {
+        sounds.write(Play(Sfx::Bell));
+        return;
+    }
     if m.hotseat() && director.auto {
         director.home = if turn == Side::White { 0.0 } else { PI };
     }
@@ -520,12 +549,35 @@ fn drive(
     mut m: ResMut<Match>, mut thinker: ResMut<Thinker>, stage: Res<Stage>, time: Res<Time>,
     real: Res<Time<Real>>, mut ui: ResMut<Ui>, mut submit: MessageWriter<Submit>,
     mut bracket: ResMut<Bracket>, mut director: ResMut<Director>, mut sounds: MessageWriter<Play>,
+    (mut course, setup, mut begin): (ResMut<Course>, Res<Setup>, MessageWriter<Begin>),
 ) {
     let dt = time.delta_secs();
     if m.promoting.is_some() && ui.screen == Screen::Play {
         ui.show(Screen::Promote);
     }
     if stage.busy() || matches!(ui.screen, Screen::Pause | Screen::Help) {
+        return;
+    }
+    if m.mode == Mode::Tutorial {
+        if m.wants_hint {
+            let l = course.lesson();
+            m.hint = m.game.board().legal_moves().into_iter().find(|&x| l.accepts(x));
+            m.wants_hint = false;
+        }
+        if m.game.moves.is_empty() || m.reported {
+            return;
+        }
+        // Leave a moment to enjoy the result, then move on.
+        m.ending += dt;
+        if m.ending > 1.6 {
+            m.reported = true;
+            if course.at + 1 < LESSONS.len() {
+                course.at += 1;
+                begin.write(Begin);
+            } else {
+                ui.show(Screen::Over);
+            }
+        }
         return;
     }
     let turn = m.game.board().turn;
@@ -590,7 +642,9 @@ fn drive(
             budget = budget.min(m.clock.left[turn.idx()] / 30.0).max(0.03);
         }
         thinker.start(&m.game, level, seed(&real), budget);
-    } else if m.wants_hint {
+    } else if m.wants_hint
+        || (setup.hints && m.hint.is_none() && m.mode != Mode::Tournament)
+    {
         thinker.start(&m.game, Level::Archon, 1, 0.8);
     }
 }

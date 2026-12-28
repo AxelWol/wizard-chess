@@ -3,6 +3,7 @@
 //! `wizard-chess --scene fight:N:Q --shots out --at 1.5,2.7,4 `
 //! Scenes: `title`, `setup`, `help`, `board`, `tour`, `fight:<attacker>:<victim>`,
 //! `exhibition`, `tournament`, `promote`. The program exits after the last picture.
+//! `lesson:<n>` opens the tutorial at that lesson; `hints` turns on every-move hints.
 //! Two scenes are checks: `soak` plays fast computer games and compares the statues
 //! with the rules after every move; `hands` plays moves through simulated devices.
 
@@ -45,8 +46,39 @@ pub fn install(app: &mut App) {
         frames: (0, 0.0),
     })
     .add_systems(Update, run)
+    .add_systems(Update, study.run_if(resource_exists::<Match>))
     .add_systems(Update, audit.run_if(resource_exists::<Match>))
     .add_systems(PreUpdate, hands.after(bevy::input::InputSystems).run_if(resource_exists::<Match>));
+}
+
+/// Plays the whole tutorial, trying a wrong move first wherever there is one.
+fn study(
+    s: Res<Script>, m: Res<Match>, stage: Res<Stage>, course: Res<crate::lessons::Course>,
+    ui: Res<Ui>, mut submit: MessageWriter<Submit>, mut beat: Local<u32>, mut seen: Local<Option<Screen>>,
+) {
+    if s.scene != "course" {
+        return;
+    }
+    if *seen != Some(ui.screen) {
+        *seen = Some(ui.screen);
+        info!("study: screen {:?} at lesson {}", ui.screen, course.at + 1);
+    }
+    if stage.busy() || !m.game.moves.is_empty() {
+        *beat = 0;
+        return;
+    }
+    *beat += 1;
+    let l = course.lesson();
+    let legal = m.game.board().legal_moves();
+    if *beat == 15 {
+        if let Some(&x) = legal.iter().find(|&&x| !l.accepts(x)) {
+            submit.write(Submit(x));
+        }
+    } else if *beat == 30 {
+        let wrong = legal.iter().any(|&x| !l.accepts(x));
+        info!("study: lesson {} {}, refused wrong move: {}", course.at + 1, l.title, course.missed == wrong);
+        submit.write(Submit(*legal.iter().find(|&&x| l.accepts(x)).unwrap()));
+    }
 }
 
 /// Whenever nothing is moving, statues and rules must agree exactly.
@@ -146,6 +178,7 @@ fn run(
     mut setup: ResMut<Setup>, mut begin: MessageWriter<Begin>, mut submit: MessageWriter<Submit>,
     m: Option<ResMut<Match>>, lib: Res<Library>, mut field: ResMut<Field>,
     old: Query<Entity, With<Statue>>, mut exit: MessageWriter<AppExit>,
+    mut course: ResMut<crate::lessons::Course>,
 ) {
     let scene = s.scene.clone();
     let name = scene.split(':').next().unwrap();
@@ -160,12 +193,17 @@ fn run(
                     "exhibition" | "soak" => Mode::Exhibition,
                     "hands" => Mode::Solo,
                     "tournament" => Mode::Tournament,
+                    "lesson" | "course" => Mode::Tutorial,
                     "speed" => Mode::Speed,
                     _ => Mode::Duel,
                 };
                 if matches!(name, "soak" | "hands") {
                     setup.level = Level::Novice;
                     setup.fights = Cinematics::Off;
+                }
+                setup.hints = name == "hints";
+                if let Some(n) = scene.strip_prefix("lesson:").and_then(|n| n.parse::<usize>().ok()) {
+                    course.at = n - 1;
                 }
                 setup.control = (name == "speed") as usize * 2;
                 begin.write(Begin);

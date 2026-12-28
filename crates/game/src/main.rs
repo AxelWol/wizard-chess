@@ -7,6 +7,7 @@ mod camera;
 mod capture;
 mod fx;
 mod hall;
+mod lessons;
 mod play;
 mod sculpt;
 mod sound;

@@ -2,6 +2,7 @@
 //! keyboard and controller.
 
 use crate::camera::Director;
+use crate::lessons::{Course, LESSONS};
 use crate::play::{Begin, Bracket, Match, Mode, Setup, Submit, Wish};
 use crate::sound::{Mixer, Play, Sfx};
 use crate::stage::{Cinematics, Stage};
@@ -63,6 +64,7 @@ enum Opt {
     Fights,
     Rival,
     Humans,
+    Hints,
 }
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 enum Act {
@@ -100,6 +102,8 @@ enum Live {
     Clock(Side),
     Lost(Side),
     Log,
+    LessonTitle,
+    LessonText,
     Caption,
     Status,
     Hints,
@@ -111,6 +115,9 @@ struct PadInHand(bool);
 struct Plaque(Side);
 #[derive(Component)]
 struct Bar;
+/// The tutorial panel.
+#[derive(Component)]
+struct Teach;
 /// HUD panels that hide during fights.
 #[derive(Component)]
 struct Calm;
@@ -187,6 +194,7 @@ fn option_text(o: Opt, s: &Setup) -> (&'static str, String) {
             }
             .into(),
         ),
+        Opt::Hints => ("Hints", if s.hints { "Every move" } else { "Only when asked" }.into()),
         Opt::Rival => ("Rival", if s.versus_cpu { "Computer" } else { "Second player" }.into()),
         Opt::Humans => ("Entrants", if s.humans == 1 { "One player" } else { "Two players" }.into()),
     }
@@ -207,6 +215,7 @@ fn cycle(o: Opt, s: &mut Setup, by: i32) {
             let all = [Cinematics::Full, Cinematics::Brief, Cinematics::Off];
             s.fights = all[turn(all.iter().position(|x| *x == s.fights).unwrap(), 3)];
         }
+        Opt::Hints => s.hints = !s.hints,
         Opt::Rival => s.versus_cpu = !s.versus_cpu,
         Opt::Humans => s.humans = 3 - s.humans,
     }
@@ -238,12 +247,13 @@ fn rebuild(
             heading = TITLE.into();
             sub = "Living chess in the drowned observatory".into();
             items = vec![
+                ("Learn to play".into(), Act::Pick(Mode::Tutorial)),
                 ("Challenge the statues".into(), Act::Pick(Mode::Solo)),
                 ("Two players".into(), Act::Pick(Mode::Duel)),
                 ("Speed chess".into(), Act::Pick(Mode::Speed)),
                 ("Tournament".into(), Act::Pick(Mode::Tournament)),
                 ("Watch an exhibition".into(), Act::Pick(Mode::Exhibition)),
-                ("How to play".into(), Act::Go(Screen::Help)),
+                ("Controls".into(), Act::Go(Screen::Help)),
             ];
             if !cfg!(target_arch = "wasm32") {
                 items.push(("Quit".into(), Act::Quit));
@@ -253,24 +263,26 @@ fn rebuild(
             let (h, s, opts): (_, _, &[Opt]) = match setup.mode {
                 Mode::Solo => (
                     "Challenge the statues", "One player against the computer",
-                    &[Opt::Level, Opt::Side, Opt::Clock, Opt::Fights],
+                    &[Opt::Level, Opt::Side, Opt::Hints, Opt::Clock, Opt::Fights],
                 ),
                 Mode::Duel => (
                     "Two players", "Share the board; the camera swings round each turn",
-                    &[Opt::Clock, Opt::Fights],
+                    &[Opt::Clock, Opt::Hints, Opt::Fights],
                 ),
                 Mode::Speed if setup.versus_cpu => (
                     "Speed chess", "The clock stops while statues move and fight",
-                    &[Opt::Clock, Opt::Rival, Opt::Level, Opt::Side, Opt::Fights],
+                    &[Opt::Clock, Opt::Rival, Opt::Level, Opt::Side, Opt::Hints, Opt::Fights],
                 ),
                 Mode::Speed => (
                     "Speed chess", "The clock stops while statues move and fight",
-                    &[Opt::Clock, Opt::Rival, Opt::Fights],
+                    &[Opt::Clock, Opt::Rival, Opt::Hints, Opt::Fights],
                 ),
                 Mode::Tournament => (
                     "Tournament", "Eight entrants, single elimination; draws are replayed",
                     &[Opt::Humans, Opt::Clock, Opt::Fights],
                 ),
+                // Lessons start straight away, without a set-up screen.
+                Mode::Tutorial => ("Learn to play", "", &[]),
                 Mode::Exhibition => (
                     "Exhibition", "The computer plays both armies",
                     &[Opt::Level, Opt::Clock, Opt::Fights],
@@ -283,7 +295,7 @@ fn rebuild(
             items.push(("Back".into(), Act::Go(Screen::Title)));
         }
         Screen::Help => {
-            heading = "How to play".into();
+            heading = "Controls".into();
             table = [
                 ("Choose and move", "Click, tap, or arrows + Enter", "Left stick or D-pad + A"),
                 ("Cancel", "Backspace", "B"),
@@ -305,10 +317,14 @@ fn rebuild(
             let on = |b: bool| if b { "on" } else { "off" };
             items = vec![("Resume".into(), Act::Go(Screen::Play))];
             if let Some(m) = &m {
-                if !m.clock.timed() && m.mode != Mode::Tournament && m.mode != Mode::Exhibition {
+                let casual = matches!(m.mode, Mode::Solo | Mode::Duel | Mode::Speed);
+                if casual {
+                    items.push((String::new(), Act::Cycle(Opt::Hints)));
+                }
+                if casual && !m.clock.timed() {
                     items.push(("Take back a move".into(), Act::Wish(Wish::Undo)));
                 }
-                if m.mode != Mode::Exhibition && m.game.outcome.is_none() {
+                if (casual || m.mode == Mode::Tournament) && m.game.outcome.is_none() {
                     items.push(("Resign".into(), Act::Wish(Wish::Resign)));
                 }
             }
@@ -317,7 +333,7 @@ fn rebuild(
                 (format!("Sound: {}", on(mixer.on)), Act::Sound),
                 (format!("Picture: {}", if director.fast { "fast" } else { "rich" }), Act::Picture),
                 ("Toggle full screen".into(), Act::Fullscreen),
-                ("How to play".into(), Act::Go(Screen::Help)),
+                ("Controls".into(), Act::Go(Screen::Help)),
                 ("Leave the match".into(), Act::Wish(Wish::Leave)),
             ]);
         }
@@ -330,7 +346,12 @@ fn rebuild(
         }
         Screen::Over => {
             let Some(m) = &m else { return };
-            if let Some(o) = m.game.outcome {
+            if m.mode == Mode::Tutorial {
+                heading = "You are ready".into();
+                sub = "Win by checkmate. If a player has no legal move but is not in check, it is a draw."
+                    .into();
+                items.push(("Challenge the statues".into(), Act::Pick(Mode::Solo)));
+            } else if let Some(o) = m.game.outcome {
                 heading = match o.winner() {
                     Some(w) if m.names[w.idx()] == "You" => "Victory".into(),
                     Some(w) => format!("{} wins", m.names[w.idx()]),
@@ -360,7 +381,7 @@ fn rebuild(
                     lines.push(format!("{champion} takes the crown"));
                     items.push(("New tournament".into(), Act::Rematch));
                 }
-            } else {
+            } else if m.mode != Mode::Tutorial {
                 items.push(("Play again".into(), Act::Rematch));
             }
             items.push(("Return to the hall".into(), Act::Wish(Wish::Leave)));
@@ -517,6 +538,7 @@ fn navigate(
     (mut setup, mut mixer, mut director, mut bracket, mut m): (
         ResMut<Setup>, ResMut<Mixer>, ResMut<Director>, ResMut<Bracket>, Option<ResMut<Match>>,
     ),
+    mut course: ResMut<Course>,
     (mut begin, mut submit, mut wish, mut sounds, mut exit): (
         MessageWriter<Begin>, MessageWriter<Submit>, MessageWriter<Wish>, MessageWriter<Play>,
         MessageWriter<AppExit>,
@@ -583,7 +605,21 @@ fn navigate(
         Act::Pick(mode) => {
             setup.mode = mode;
             setup.control = if mode == Mode::Speed { 2 } else { 0 };
-            ui.show(Screen::Setup);
+            if mode == Mode::Tutorial {
+                course.at = 0;
+                begin.write(Begin);
+            } else {
+                if m.is_some() {
+                    // Coming from the end of the tutorial: clear the board first.
+                    wish.write(Wish::Leave);
+                }
+                // Newcomers fresh from the lessons start gently, with hints on.
+                if m.as_ref().is_some_and(|m| m.mode == Mode::Tutorial) {
+                    setup.level = Level::Novice;
+                    setup.hints = true;
+                }
+                ui.show(Screen::Setup);
+            }
         }
         Act::Cycle(_) => {}
         Act::Start | Act::Rematch => {
@@ -675,6 +711,25 @@ fn build_hud(mut commands: Commands, f: Res<Fonts>) {
                 c.spawn(text(&f.italic, "Chronicle", 18.0, BRONZE));
                 c.spawn((text(&f.body, "", 17.0, BONE), Live::Log));
             });
+            root.spawn((
+                frame(Node {
+                    position_type: PositionType::Absolute,
+                    left: percent(50),
+                    margin: UiRect::left(px(-340)),
+                    top: px(24),
+                    width: px(680),
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::axes(px(28), px(18)),
+                    row_gap: px(6),
+                    ..default()
+                }),
+                Teach,
+                Visibility::Hidden,
+            ))
+            .with_children(|c| {
+                c.spawn((text(&f.bold, "", 25.0, GILT), Live::LessonTitle));
+                c.spawn((text(&f.body, "", 19.0, BONE), Live::LessonText));
+            });
             for top in [true, false] {
                 root.spawn((
                     Bar,
@@ -692,12 +747,18 @@ fn build_hud(mut commands: Commands, f: Res<Fonts>) {
             }
             root.spawn(Node {
                 position_type: PositionType::Absolute,
-                bottom: px(22),
+                bottom: px(0),
                 width: percent(100),
+                padding: UiRect { top: px(34), bottom: px(20), ..default() },
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 ..default()
             })
+            // A soft shade keeps the text readable over pale marble.
+            .insert(BackgroundGradient::from(LinearGradient::to_top(vec![
+                ColorStop::new(Color::BLACK.with_alpha(0.8), percent(0)),
+                ColorStop::new(Color::BLACK.with_alpha(0.0), percent(100)),
+            ])))
             .with_children(|c| {
                 c.spawn((
                     text(&f.bold, "", 27.0, GILT),
@@ -718,12 +779,26 @@ fn build_hud(mut commands: Commands, f: Res<Fonts>) {
         });
 }
 
+/// A move a beginner can read, with its chess notation: "knight to c3  (Nc3)".
+fn in_words(board: &chess_core::Board, mv: chess_core::Move) -> String {
+    let san = board.san(mv);
+    if board.castle_rook(mv).is_some() {
+        return format!("castle, king to {}  ({san})", chess_core::sq_name(mv.to));
+    }
+    let name = |k: chess_core::Kind| format!("{k:?}").to_lowercase();
+    let piece = board.at(mv.from).map_or(String::new(), |p| name(p.kind));
+    let verb = if board.capture_square(mv).is_some() { "takes on" } else { "to" };
+    let promo = mv.promo.map_or(String::new(), |k| format!(", becoming a {}", name(k)));
+    format!("{piece} {verb} {}{promo}  ({san})", chess_core::sq_name(mv.to))
+}
+
 #[allow(clippy::type_complexity)]
 fn hud(
     m: Option<Res<Match>>, director: Res<Director>, stage: Res<Stage>, thinker: Res<Thinker>,
-    bracket: Res<Bracket>, hand: Res<PadInHand>,
-    mut root: Single<&mut Visibility, (With<HudRoot>, Without<Calm>)>,
-    mut calm: Query<&mut Visibility, With<Calm>>,
+    bracket: Res<Bracket>, hand: Res<PadInHand>, course: Res<Course>, ui: Res<Ui>,
+    mut root: Single<&mut Visibility, (With<HudRoot>, Without<Calm>, Without<Teach>)>,
+    mut calm: Query<&mut Visibility, (With<Calm>, Without<Teach>)>,
+    mut teach: Single<&mut Visibility, With<Teach>>,
     mut texts: Query<(&Live, &mut Text, &mut TextColor)>,
     mut plaques: Query<(&Plaque, &mut BorderColor)>,
 ) {
@@ -733,8 +808,14 @@ fn hud(
     };
     root.set_if_neq(Visibility::Inherited);
     let fight = director.fight.is_some();
+    let lesson = m.mode == Mode::Tutorial;
+    teach.set_if_neq(if lesson && !fight && ui.screen == Screen::Play {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
     for mut v in &mut calm {
-        v.set_if_neq(if fight { Visibility::Hidden } else { Visibility::Inherited });
+        v.set_if_neq(if fight || lesson { Visibility::Hidden } else { Visibility::Inherited });
     }
     let board = m.game.board();
     let turn = board.turn;
@@ -775,6 +856,21 @@ fn hud(
                     .collect();
                 rows[rows.len().saturating_sub(12)..].join("\n")
             }
+            Live::LessonTitle => {
+                format!("{} of {}  ·  {}", course.at + 1, LESSONS.len(), course.lesson().title)
+            }
+            Live::LessonText => {
+                let l = course.lesson();
+                if !m.game.moves.is_empty() {
+                    "Well done.".into()
+                } else if course.missed {
+                    format!("Not quite. {}", l.nudge)
+                } else {
+                    l.text.into()
+                }
+            }
+            Live::Caption if lesson => String::new(),
+            Live::Status if lesson => String::new(),
             Live::Caption => match (&m.game.outcome, director.caption()) {
                 _ if fight => String::new(),
                 (_, Some(c)) => c.to_string(),
@@ -792,6 +888,10 @@ fn hud(
                 } else {
                     let who = &m.names[turn.idx()];
                     let army = if turn == Side::White { "white" } else { "black" };
+                    if let Some(h) = m.hint {
+                        t.set_if_neq(Text(format!("Suggested move: {}", in_words(board, h))));
+                        continue;
+                    }
                     let whose = if who == "You" { "Your move".into() } else { format!("{who} to move, {army}") };
                     match &bracket.0 {
                         Some(t) => format!("{}  ·  {whose}", t.round_name()),
@@ -804,6 +904,9 @@ fn hud(
                 match (stage.fighting, m.human_turn() && !stage.busy() && m.game.outcome.is_none(), pad) {
                     (true, _, true) => "A  skip".into(),
                     (true, _, false) => "Click to skip".into(),
+                    // Lessons move on by themselves, so there is nothing to take back.
+                    (_, true, true) if lesson => "A choose    B cancel    Y hint    Menu pause".into(),
+                    (_, true, false) if lesson => "Click a piece, then a square    H hint    Esc menu".into(),
                     (_, true, true) => "A choose    B cancel    Y hint    X take back    RB next piece    Menu pause".into(),
                     (_, true, false) => "Click a piece, then a square    H hint    U take back    Esc menu".into(),
                     _ => String::new(),
