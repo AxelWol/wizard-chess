@@ -7,6 +7,8 @@ mod camera;
 mod capture;
 mod fx;
 mod hall;
+#[cfg(windows)]
+mod icon;
 mod lessons;
 mod play;
 mod sculpt;
@@ -44,6 +46,8 @@ fn main() {
         play::PlayPlugin,
         ui::UiPlugin,
     ));
+    #[cfg(windows)]
+    app.add_systems(Update, icon::fit);
     #[cfg(not(target_arch = "wasm32"))]
     capture::install(&mut app);
     app.run();
