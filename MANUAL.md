@@ -13,9 +13,12 @@ How to play Stonewake. To build it, see the [README](README.md).
 
 ## Start the game
 
-**Windows:** run `cargo run --release -p wizard-chess`, or start the built `wizard-chess.exe`.
+**Windows:** get the zip file from the
+[latest release](https://github.com/AxelWol/wizard-chess/releases/latest), unpack it and start
+`Stonewake.exe`. The program is not signed, so Windows may warn you the first time: choose
+**More info**, then **Run anyway**. From the source code, use `cargo run --release -p wizard-chess`.
 
-**Browser:** open the address where the game is hosted and choose **Enter the hall**. On your own
+**Browser:** open <https://axelwol.github.io/wizard-chess/> and choose **Enter the hall**. On your own
 computer that is http://localhost:8080 after running `build-web.ps1` and `serve-web.ps1`.
 
 The game is best with headphones.

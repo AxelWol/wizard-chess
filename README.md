@@ -2,6 +2,8 @@
 
 [![The Stonewake title screen, with both armies drawn up in the hall](docs/images/title.jpg)](https://youtu.be/C5RfwRaeBnM)
 
+**[Play in the browser](https://axelwol.github.io/wizard-chess/)** ·
+**[Download for Windows](https://github.com/AxelWol/wizard-chess/releases/latest)** ·
 **[Watch the five-minute intro video on YouTube](https://youtu.be/C5RfwRaeBnM)**
 
 Living chess, written in Rust. Two armies of stone statues fight over a board in a
