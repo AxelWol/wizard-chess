@@ -17,3 +17,9 @@ bevy = { version = "0.18.1", default-features = false, features = [
     "bevy_gilrs", "multi_threaded", "3d_bevy_render", "ui_bevy_render", "bevy_audio", "wav",
     "bluenoise_texture",
 ] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[target."cfg(windows)".dependencies]
+winit = { version = "0.30", default-features = false }

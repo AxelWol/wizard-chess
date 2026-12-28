@@ -41,6 +41,13 @@ rustup target add wasm32-unknown-unknown
 
 For a larger change, open an issue first so that nobody works in vain.
 
+## Publish a version
+
+GitHub Actions tests and builds every pull request. When `develop` is merged into `main`, it also
+updates the [web app](https://axelwol.github.io/wizard-chess/). To publish a new Windows download
+as well, change `version` in `Cargo.toml` and add an entry with the same number to
+[CHANGELOG.md](CHANGELOG.md) before merging. `package-windows.ps1` builds the same zip file locally.
+
 ## Guidelines
 
 - `chess-core` has no dependencies. Please keep it that way, and add a test for any rule change.
