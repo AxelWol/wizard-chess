@@ -18,7 +18,7 @@ foreach ($kind in $Only) {
     # The two renderers need different engine features, so each keeps its own cache.
     cargo build -p wizard-chess --profile web --target wasm32-unknown-unknown --features $kind --target-dir "target/$kind"
     if ($LASTEXITCODE) { throw "$kind build failed" }
-    wasm-bindgen --target web --no-typescript --out-dir "dist/$kind" "target/$kind/wasm32-unknown-unknown/web/wizard-chess.wasm"
+    wasm-bindgen --target web --no-typescript --remove-name-section --out-dir "dist/$kind" "target/$kind/wasm32-unknown-unknown/web/wizard-chess.wasm"
     if ($LASTEXITCODE) { throw "$kind packaging failed" }
 }
 Copy-Item web/index.html dist -Force

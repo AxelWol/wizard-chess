@@ -27,7 +27,7 @@ pub struct StoneData {
     pub params: Vec4,
     /// ember level, crack glow, wetness, 1 for broken pieces (glow only in cracks)
     pub state: Vec4,
-    /// x: 1 for plate armour, 0 for stone
+    /// x: 1 for plate armour, 0 for stone; y: 1 to imitate reflections (WebGL2)
     pub skin: Vec4,
 }
 #[derive(Asset, AsBindGroup, Clone, Debug, Default, Reflect)]
@@ -41,7 +41,8 @@ impl MaterialExtension for StoneExt {
     }
 }
 
-pub fn stone_material(data: StoneData) -> StoneMat {
+pub fn stone_material(mut data: StoneData) -> StoneMat {
+    data.skin.y = if cfg!(feature = "webgl") { 1.0 } else { 0.0 };
     StoneMat { base: StandardMaterial::default(), extension: StoneExt { data } }
 }
 
@@ -546,7 +547,7 @@ fn build_orrery(
 fn build_lights(mut commands: Commands) {
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb(0.6, 0.72, 1.0),
-        brightness: if cfg!(feature = "webgl") { 90.0 } else { 25.0 },
+        brightness: if cfg!(feature = "webgl") { 130.0 } else { 25.0 },
         ..default()
     });
     // Key light: the orrery's sun, warm and from above.

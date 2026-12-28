@@ -24,7 +24,7 @@ struct Stone {
     params: vec4<f32>,
     // ember level, crack glow, wetness, 1 for broken pieces
     state: vec4<f32>,
-    // 1 for plate armour
+    // 1 for plate armour, 1 to imitate reflections where none can be computed
     skin: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> stone: Stone;
@@ -158,6 +158,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 #else
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);
+    if stone.skin.y > 0.5 {
+        // Pale light from the high windows, fire around the horizon, dark floor.
+        let r = reflect(-pbr.V, pbr.N);
+        let windows = vec3(0.34, 0.43, 0.58) * smoothstep(0.0, 0.9, r.y) * (0.7 + 0.3 * sin(atan2(r.z, r.x) * 6.0));
+        let fires = vec3(0.85, 0.46, 0.2) * exp(-7.0 * r.y * r.y);
+        let shine = pbr.material.metallic * ao * (1.0 - 0.5 * pbr.material.perceptual_roughness);
+        out.color += vec4(pbr.material.base_color.rgb * (windows + fires + 0.04) * shine, 0.0);
+    }
     out.color = main_pass_post_lighting_processing(pbr, out.color);
     return out;
 #endif

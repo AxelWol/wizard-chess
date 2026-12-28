@@ -253,7 +253,12 @@ fn direct(
         use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
         if !d.fast && (want.id > 0 || d.menu) {
             commands.entity(camera).insert(DepthOfField {
-                mode: DepthOfFieldMode::Bokeh,
+                // Browsers lack a shader feature that the bokeh passes need.
+                mode: if cfg!(target_arch = "wasm32") {
+                    DepthOfFieldMode::Gaussian
+                } else {
+                    DepthOfFieldMode::Bokeh
+                },
                 focal_distance: now.eye.distance(now.look),
                 aperture_f_stops: 1.2,
                 max_depth: 40.0,

@@ -24,6 +24,10 @@ takebacks are off whenever a clock is running.
 New players, and lazy ones, can set **Hints** to *Every move* on the set-up screen or in the pause
 menu. The best move then glows on the board each turn. Otherwise ask for one with H or Y.
 
+**Pieces** switches between marble and basalt statues and light and dark plate armour, on the
+set-up screen or in the pause menu. Armour fights its own way: the first two heavy blows
+dent the plates, the victim strikes back, a third tears an arm away, and the last bursts the suit.
+
 If the picture is not smooth, switch it to *Fast* in the pause menu.
 
 | Action | Mouse and keyboard | Xbox controller |
@@ -53,14 +57,16 @@ cargo run --release -p wizard-chess      # Windows
 
 `dist` is a static site and can be hosted anywhere that serves `.wasm` as
 `application/wasm`. The page uses WebGPU when the browser has it and otherwise falls back to
-WebGL2, which drops ambient occlusion, volumetric light, depth of field and reflections.
+WebGL2, which drops ambient occlusion, volumetric light and depth of field and only
+imitates reflections. Add `?webgl` to the address to force it.
 
 ## Layout
 
 - `crates/chess-core`: rules, search, clocks and brackets. No dependencies.
 - `crates/game/src/sculpt.rs`: the statues, modelled in code as solids and meshed at start-up.
   Torsos are also split into fragments here, so what breaks is the statue itself.
-- `crates/game/src/stone.wgsl`: procedural marble, basalt and tarnished metal.
+- `crates/game/src/sculpt/armour.rs`: the plate armour, including its dented versions.
+- `crates/game/src/stone.wgsl`: procedural marble, basalt, steel and tarnished bronze.
 - `crates/game/src/stage.rs`: movement and fight choreography.
 - `crates/game/src/camera.rs`: seat, guided tours and fight cuts.
 - `crates/game/src/hall.rs`, `fx.rs`, `sound.rs`: setting, effects and synthesised audio.
