@@ -204,6 +204,10 @@ fn run(
                     "speed" => Mode::Speed,
                     _ => Mode::Duel,
                 };
+                if name == "hands" {
+                    // A real controller may be asleep, so the check brings its own.
+                    commands.spawn((Name::new("Simulated controller"), Gamepad::default()));
+                }
                 if matches!(name, "soak" | "hands") {
                     setup.level = Level::Novice;
                     setup.fights = Cinematics::Off;

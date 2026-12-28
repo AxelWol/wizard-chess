@@ -24,7 +24,7 @@ struct Stone {
     params: vec4<f32>,
     // ember level, crack glow, wetness, 1 for broken pieces
     state: vec4<f32>,
-    // 1 for plate armour, 1 to imitate reflections where none can be computed
+    // 1 for plate armour, 1 to imitate reflections where none can be computed, metalness
     skin: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> stone: Stone;
@@ -146,7 +146,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let hot = ember * heat * flicker * mix(1.0, web * 1.3 + 0.015, stone.state.w) + crack;
     pbr.material.base_color = vec4(mix(color, vec3(0.02), (ember - raw) * 0.8), 1.0);
     pbr.material.perceptual_roughness = mix(rough, 0.85, ember);
-    pbr.material.metallic = max(metal * 0.82, plate * 0.95) * (1.0 - ember);
+    pbr.material.metallic = max(metal * 0.82, plate * stone.skin.z) * (1.0 - ember);
     pbr.material.reflectance = vec3(0.5);
     pbr.diffuse_occlusion = pbr.diffuse_occlusion * ao;
     pbr.specular_occlusion = pbr.specular_occlusion * mix(ao, 1.0, 0.25);

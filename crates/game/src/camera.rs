@@ -48,7 +48,8 @@ impl Default for Director {
         Director {
             yaw: 0.0, pitch: 0.72, dist: 10.2, home: 0.0, auto: true, menu: true, fight: None,
             tour: VecDeque::new(), shake: 0.0, blocked: false,
-            fast: false, now: None,
+            // Browsers often run on the slower of two graphics chips.
+            fast: cfg!(target_arch = "wasm32"), now: None,
         }
     }
 }

@@ -27,7 +27,7 @@ pub struct StoneData {
     pub params: Vec4,
     /// ember level, crack glow, wetness, 1 for broken pieces (glow only in cracks)
     pub state: Vec4,
-    /// x: 1 for plate armour, 0 for stone; y: 1 to imitate reflections (WebGL2)
+    /// x: 1 for plate armour, 0 for stone; y: 1 to imitate reflections (WebGL2), z: metalness
     pub skin: Vec4,
 }
 #[derive(Asset, AsBindGroup, Clone, Debug, Default, Reflect)]
@@ -78,21 +78,21 @@ pub fn army(side: Side) -> StoneData {
 /// blackened steel with copper ones.
 pub fn livery(skin: Skin, side: Side) -> StoneData {
     let stone = army(side);
-    let skin_flag = Vec4::X;
     match (skin, side) {
         (Skin::Stone, _) => stone,
         (Skin::Plate, Side::White) => StoneData {
-            base: rgb(0.74, 0.76, 0.79),
+            // Satin rather than mirror, so the light side stays light from any angle.
+            base: rgb(0.84, 0.86, 0.9),
             trim: rgb(0.95, 0.68, 0.28),
-            params: Vec4::new(3.2, 0.2, 0.0, 0.003),
-            skin: skin_flag,
+            params: Vec4::new(3.2, 0.26, 0.0, 0.003),
+            skin: Vec4::new(1.0, 0.0, 0.76, 0.0),
             ..stone
         },
         (Skin::Plate, Side::Black) => StoneData {
             base: rgb(0.2, 0.205, 0.23),
             trim: rgb(0.9, 0.36, 0.17),
             params: Vec4::new(3.2, 0.24, 0.0, 0.003),
-            skin: skin_flag,
+            skin: Vec4::new(1.0, 0.0, 0.95, 0.0),
             ..stone
         },
     }

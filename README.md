@@ -29,6 +29,7 @@ set-up screen or in the pause menu. Armour fights its own way: the first two hea
 dent the plates, the victim strikes back, a third tears an arm away, and the last bursts the suit.
 
 If the picture is not smooth, switch it to *Fast* in the pause menu.
+That is already the default in a browser; choose *Rich* there if the graphics chip can take it.
 
 | Action | Mouse and keyboard | Xbox controller |
 | --- | --- | --- |

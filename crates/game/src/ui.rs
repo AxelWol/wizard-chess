@@ -553,8 +553,12 @@ fn navigate(
         MessageWriter<AppExit>,
     ),
     mut window: Single<&mut Window, With<PrimaryWindow>>, time: Res<Time<Real>>,
-    mut glide: Local<f32>,
+    mut glide: Local<f32>, mut pointer: Local<Option<Vec2>>,
 ) {
+    // The menu is rebuilt after each change; a mouse that merely rests on it
+    // must not take the focus away from the keyboard or controller.
+    let moved = *pointer != window.cursor_position();
+    *pointer = window.cursor_position();
     director.blocked = ui.screen != Screen::Play;
     if ui.screen == Screen::Play || ui.fresh() {
         return;
@@ -591,7 +595,8 @@ fn navigate(
         || keys.just_pressed(KeyCode::Space)
         || pad(GamepadButton::South);
     for (o, _, now, changed) in &buttons {
-        if changed.is_changed() && *now != Interaction::None {
+        let touched = *now == Interaction::Pressed || (moved && *now == Interaction::Hovered);
+        if changed.is_changed() && touched {
             ui.focus = o.0;
             fire |= *now == Interaction::Pressed;
         }
@@ -916,6 +921,8 @@ fn hud(
                     // Lessons move on by themselves, so there is nothing to take back.
                     (_, true, true) if lesson => "A choose    B cancel    Y hint    Menu pause".into(),
                     (_, true, false) if lesson => "Click a piece, then a square    H hint    Esc menu".into(),
+                    (_, true, true) if m.clock.timed() => "A choose    B cancel    Y hint    RB next piece    Menu pause".into(),
+                    (_, true, false) if m.clock.timed() => "Click a piece, then a square    H hint    Esc menu".into(),
                     (_, true, true) => "A choose    B cancel    Y hint    X take back    RB next piece    Menu pause".into(),
                     (_, true, false) => "Click a piece, then a square    H hint    U take back    Esc menu".into(),
                     _ => String::new(),
