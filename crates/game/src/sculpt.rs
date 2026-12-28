@@ -190,7 +190,13 @@ impl Skeleton {
 /// Tapered plate-armour limb with a cuff at the lower end.
 fn plate(p: Vec3, a: Vec3, b: Vec3, r: f32) -> S {
     let cuff = a.lerp(b, 0.82);
-    st(limb(p, a, b, r, r * 0.78)).or(tr(limb(p, cuff, b, r * 0.95, r * 1.08)))
+    st(limb(p, a, b, r, r * 0.78) - lames(p, a, b, 4.0) * r * 0.13)
+        .or(tr(limb(p, cuff, b, r * 0.95, r * 1.08)))
+}
+/// Overlapping bands: a sawtooth along the limb, 0..1.
+fn lames(p: Vec3, a: Vec3, b: Vec3, n: f32) -> f32 {
+    let ab = b - a;
+    (((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 0.999) * n).fract()
 }
 fn fist(p: Vec3, c: Vec3, r: f32) -> S {
     let knuckles = (0..3)
@@ -226,7 +232,8 @@ fn footman(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .melt(st(skirt + pleats), 0.04)
                 .or(tr(hoop(p, 0.435, 0.108, 0.016)))
                 .or(tr(slab(p, v(0.0, 0.435, 0.12), v(0.026, 0.026, 0.012), 0.006)))
-                .melt(st(ell(m, v(0.165, 0.685, 0.0), v(0.075, 0.055, 0.08))), 0.02)
+                .or(st(ell(m, v(0.165, 0.685, 0.0), v(0.078, 0.058, 0.083))
+                    - lames(m, v(0.1, 0.72, 0.0), v(0.24, 0.62, 0.0), 3.0) * 0.009))
                 .or(tr(hoop(p - v(0.0, 0.0, 0.0), 0.725, 0.062, 0.016)))
         }
         Joint::Head => {
@@ -257,7 +264,7 @@ fn footman(j: Joint, p: Vec3, s: Skeleton) -> S {
             plate(p, s.elbow, s.hand, 0.04)
                 .or(fist(p, s.hand, 0.042))
                 .or(st(limb(p, v(x, 0.04, z), v(x, 1.0, z), 0.013, 0.013)))
-                .or(tr(blade(p, v(x, 0.98, z), v(x, 1.24, z), Vec3::Z, 0.05, 0.016)))
+                .or(tr(blade(p, v(x, 0.98, z), v(x, 1.24, z), Vec3::Z, 0.05, 0.022)))
                 .or(tr(limb(p, v(x, 0.985, z - 0.07), v(x, 0.985, z + 0.07), 0.011, 0.011)))
         }
         Joint::LegL | Joint::LegR => leg(p, s.hip, 0.055, 0.12),
@@ -303,7 +310,8 @@ fn bastion(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .or(st(slab(a, v(0.0, 1.245, 0.143), v(0.036, 0.04, 0.02), 0.005)))
         }
         Joint::ShoulderL | Joint::ShoulderR => {
-            st(limb(p, s.shoulder, s.elbow, 0.085, 0.07)).or(tr(limb(
+            st(limb(p, s.shoulder, s.elbow, 0.08, 0.066) - lames(p, s.shoulder, s.elbow, 3.0) * 0.012)
+                .or(tr(limb(
                 p,
                 s.elbow + v(-0.04, 0.03, 0.0),
                 s.elbow + v(0.04, 0.03, 0.0),
@@ -340,17 +348,17 @@ fn destrier(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .melt(st(ell(p, v(0.0, 0.69, -0.05), v(0.16, 0.17, 0.28))), 0.08)
                 .melt(st(ell(p, v(0.0, 0.72, -0.24), v(0.18, 0.19, 0.18))), 0.08)
                 .melt(st(limb(p, v(0.0, 0.74, 0.2), v(0.0, 0.92, 0.3), 0.14, 0.11)), 0.06)
-                .or(st(ell(p, v(0.0, 0.735, -0.05), v(0.182, 0.17, 0.27)).max(0.7 - p.y) + step))
-                .or(tr((ell(p, v(0.0, 0.735, -0.05), v(0.19, 0.178, 0.278)).abs() - 0.006)
-                    .max((p.y - 0.705).abs() - 0.013)))
+                .or(st(ell(p, v(0.0, 0.72, -0.06), v(0.205, 0.195, 0.37)).max(0.6 - p.y) + step))
+                .or(tr(ell(p, v(0.0, 0.72, -0.06), v(0.213, 0.203, 0.378))
+                    .max((p.y - 0.605).abs() - 0.016)))
                 .melt(st(tail + strands), 0.03)
         }
         Joint::Head => {
             let poll = v(0.0, 1.2, 0.36);
             let nose = v(0.0, 1.02, 0.6);
             let ridge = p.z + (p.y - 0.8) * 0.12;
-            let mane = slab(p, v(0.0, 1.08, 0.2), v(0.018, 0.2, 0.07), 0.012)
-                + ((p.y * 55.0).sin() * 0.5 + 0.5) * 0.02;
+            let mane = slab(p, v(0.0, 1.08, 0.2), v(0.024, 0.21, 0.085), 0.016)
+                + ((p.y * 75.0 + p.z * 40.0).sin() * 0.5 + 0.5) * 0.009;
             let cheek = st(limb(p, poll, nose, 0.095, 0.055));
             st(limb(p, v(0.0, 0.84, 0.23), poll, 0.145, 0.085))
                 .melt(cheek, 0.05)
@@ -389,6 +397,10 @@ fn folds(p: Vec3, n: f32, depth: f32) -> f32 {
     ((a * n).sin() * 0.7 + (a * n * 1.9 + 1.3 + p.y * 4.0).sin() * 0.3) * depth
 }
 
+fn sleeve(p: Vec3) -> f32 {
+    (p.x * 60.0 + p.y * 95.0 + p.z * 40.0).sin() * 0.005
+}
+
 /// Bishop: a veiled prelate with a cleft mitre and a crescent glaive.
 fn prelate(j: Joint, p: Vec3, s: Skeleton) -> S {
     let m = v(p.x.abs(), p.y, p.z);
@@ -418,8 +430,10 @@ fn prelate(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .or(tr((mitre - 0.006).max((p.y - 1.2).abs() - 0.018)))
                 .or(tr((mitre - 0.005).max(p.x.abs() - 0.012).max(p.y - 1.33)))
         }
-        Joint::ShoulderL | Joint::ShoulderR => st(limb(p, s.shoulder, s.elbow, 0.055, 0.06)),
-        Joint::ElbowL => st(limb(p, s.elbow, s.hand, 0.06, 0.068))
+        Joint::ShoulderL | Joint::ShoulderR => {
+            st((limb(p, s.shoulder, s.elbow, 0.05, 0.064) + sleeve(p)) * 0.8)
+        }
+        Joint::ElbowL => st((limb(p, s.elbow, s.hand, 0.06, 0.074) + sleeve(p)) * 0.8)
             .carve(ball(p, s.hand + v(0.0, 0.0, 0.03), 0.055), STONE)
             .or(fist(p, s.hand + v(0.0, 0.0, 0.03), 0.038)),
         Joint::ElbowR => {
@@ -428,7 +442,7 @@ fn prelate(j: Joint, p: Vec3, s: Skeleton) -> S {
             let arc = c.yz().length();
             let crescent =
                 (arc - 0.15).max(-((c - v(0.0, 0.07, 0.0)).yz().length() - 0.135));
-            st(limb(p, s.elbow, s.hand, 0.06, 0.068))
+            st((limb(p, s.elbow, s.hand, 0.06, 0.074) + sleeve(p)) * 0.8)
                 .carve(ball(p, s.hand + v(0.0, 0.0, 0.03), 0.055), STONE)
                 .or(fist(p, v(x, s.hand.y, z), 0.04))
                 .or(st(limb(p, v(x, 0.05, z), v(x, 1.27, z), 0.016, 0.016)))
@@ -446,6 +460,7 @@ fn queen(j: Joint, p: Vec3, s: Skeleton) -> S {
     match j {
         Joint::LegL => {
             let flare = 0.12 + 0.17 * (1.0 - p.y / 0.7).clamp(0.0, 1.0).powf(1.6);
+            let flare = flare - (p.y - 0.6).max(0.0).powi(2) * 4.5;
             let gown = (p.xz().length() - flare + folds(p, 11.0, 0.016)).max(p.y - 0.7).max(-p.y);
             st(gown * 0.7).or(tr((gown - 0.006).max((p.y - 0.045).abs() - 0.018) * 0.7))
         }
@@ -454,7 +469,7 @@ fn queen(j: Joint, p: Vec3, s: Skeleton) -> S {
             let ribs = ell(p, v(0.0, 0.93, 0.0), v(0.13, 0.17, 0.095));
             let a = p.x.atan2(p.z);
             // Tall fan collar standing open at the front.
-            let collar = ((p.xz().length() - 0.09 - (p.y - 1.0) * 0.55).abs() - 0.007)
+            let collar = ((p.xz().length() - 0.09 - (p.y - 1.0) * 0.55).abs() - 0.012)
                 .max((p.y - 1.2 + a.cos() * 0.08).max(1.0 - p.y))
                 .max(0.9 - a.abs());
             st(waist)
@@ -476,7 +491,7 @@ fn queen(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .melt(st(ell(p, v(0.0, 1.24, -0.035), v(0.084, 0.095, 0.075))), 0.01)
                 .melt(st(limb(p, v(0.0, 1.22, -0.08), v(0.0, 0.98, -0.12), 0.06, 0.03)), 0.03)
                 .or(tr(hoop(p, 1.3, 0.079, 0.012)))
-                .or(tr(blade(lean, v(0.0, 1.3, 0.079), v(0.0, 1.46, 0.079), Vec3::X, 0.02, 0.012)))
+                .or(tr(blade(lean, v(0.0, 1.3, 0.079), v(0.0, 1.46, 0.079), Vec3::X, 0.023, 0.018)))
         }
         Joint::ShoulderL | Joint::ShoulderR => plate(p, s.shoulder, s.elbow, 0.036),
         Joint::ElbowL | Joint::ElbowR => {
@@ -485,7 +500,7 @@ fn queen(j: Joint, p: Vec3, s: Skeleton) -> S {
             let c = p - v(h.x, h.y - 0.02, h.z);
             let bend = c.z - 0.02 - (c.y * 1.9).powi(2) * 0.12;
             let width = 0.026 * (1.0 - (c.y / 0.62)).clamp(0.0, 1.0).powf(0.5);
-            let sabre = (c.x.abs() / 0.009 + bend.abs() / width.max(0.002) - 1.0) * 0.006;
+            let sabre = (c.x.abs() / 0.014 + bend.abs() / width.max(0.006) - 1.0) * 0.009;
             plate(p, s.elbow, h, 0.032)
                 .or(fist(p, h, 0.033))
                 .or(tr(sabre.max(0.06 - c.y).max(c.y - 0.62)))
@@ -504,8 +519,8 @@ fn king(j: Joint, p: Vec3, s: Skeleton) -> S {
             let chest = ell(p, v(0.0, 0.95, 0.0), v(0.19, 0.2, 0.14));
             let belly = limb(p, v(0.0, 0.6, 0.0), v(0.0, 0.82, 0.0), 0.12, 0.13);
             let tasset = cone(p, 0.36, 0.62, 0.2, 0.13) + folds(p, 8.0, 0.006);
-            let back = (p.z + 0.13 + (1.1 - p.y) * 0.1).abs() - 0.014
-                + (p.x * 38.0).sin() * 0.012 * (1.15 - p.y).clamp(0.0, 1.0);
+            let fold = (p.x * 38.0).sin() * 0.016 * (1.15 - p.y).clamp(0.0, 1.0);
+            let back = (p.z + 0.13 + (1.1 - p.y) * 0.1 + fold).abs() - 0.017;
             let cape = back
                 .max(p.x.abs() - 0.15 - (1.1 - p.y) * 0.13)
                 .max((p.y - 1.1).max(0.07 - p.y));
@@ -517,7 +532,8 @@ fn king(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .or(tr(hoop(p, 0.625, 0.135, 0.02)))
                 .or(tr(ell(p, v(0.0, 0.625, 0.14), v(0.04, 0.04, 0.02))))
                 .or(st(cape * 0.6))
-                .or(st(ell(m, v(0.24, 1.09, 0.0), v(0.1, 0.075, 0.105))))
+                .or(st(ell(m, v(0.24, 1.09, 0.0), v(0.1, 0.075, 0.105))
+                    - lames(m, v(0.16, 1.15, 0.0), v(0.36, 1.0, 0.0), 4.0) * 0.011))
                 .or(tr((ell(m, v(0.24, 1.085, 0.0), v(0.107, 0.075, 0.112)).abs() - 0.006)
                     .max((m.y - 1.06).abs() - 0.012)))
                 .or(st(fur * 0.7))
@@ -535,7 +551,7 @@ fn king(j: Joint, p: Vec3, s: Skeleton) -> S {
                 .or(st(beard * 0.8))
                 .melt(st(ell(p, v(0.0, 1.27, -0.05), v(0.09, 0.13, 0.07))), 0.02)
                 .or(tr((cone(p, 1.375, 1.43, 0.092, 0.1)).max(-cone(p, 1.4, 1.5, 0.08, 0.09))))
-                .or(tr(blade(a, v(0.0, 1.42, 0.094), v(0.0, 1.56, 0.11), Vec3::X, 0.034, 0.013)))
+                .or(tr(blade(a, v(0.0, 1.42, 0.094), v(0.0, 1.56, 0.11), Vec3::X, 0.036, 0.02)))
                 .or(tr(limb(p, v(0.0, 1.4, 0.0), v(0.0, 1.62, 0.0), 0.02, 0.012)))
                 .or(tr((Vec2::new(p.xy().distance(Vec2::new(0.0, 1.66)) - 0.045, p.z)).length() - 0.011))
         }
@@ -544,7 +560,7 @@ fn king(j: Joint, p: Vec3, s: Skeleton) -> S {
         Joint::ElbowR => {
             let h = s.hand;
             let edge = v(0.0, 0.0, 1.0);
-            let sword = blade(p, h + v(0.0, 0.14, 0.0), h + v(0.0, 1.02, 0.0), edge, 0.05, 0.016);
+            let sword = blade(p, h + v(0.0, 0.14, 0.0), h + v(0.0, 1.02, 0.0), edge, 0.055, 0.024);
             let fuller = limb(m, h + v(0.012, 0.2, 0.0), h + v(0.012, 0.7, 0.0), 0.007, 0.007);
             plate(p, s.elbow, h, 0.056)
                 .or(fist(p, h, 0.055))

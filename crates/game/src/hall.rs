@@ -25,7 +25,7 @@ pub struct StoneData {
     pub glow: Vec4,
     /// scale, roughness, vein amount, bump strength
     pub params: Vec4,
-    /// ember level, crack glow, wetness, unused
+    /// ember level, crack glow, wetness, 1 for broken pieces (glow only in cracks)
     pub state: Vec4,
 }
 #[derive(Asset, AsBindGroup, Clone, Debug, Default, Reflect)]
@@ -55,15 +55,15 @@ pub fn army(side: Side) -> StoneData {
             vein: rgb(0.3, 0.23, 0.15),
             trim: rgb(0.83, 0.58, 0.25),
             glow: rgb(1.5, 4.0, 7.5),
-            params: Vec4::new(3.2, 0.42, 0.75, 0.007),
+            params: Vec4::new(3.2, 0.33, 0.85, 0.006),
             state: Vec4::new(1.0, 0.0, 0.0, 0.0),
         },
         Side::Black => StoneData {
-            base: rgb(0.04, 0.038, 0.042),
+            base: rgb(0.06, 0.056, 0.06),
             vein: rgb(0.2, 0.17, 0.16),
             trim: rgb(0.78, 0.33, 0.17),
             glow: rgb(9.0, 2.2, 0.35),
-            params: Vec4::new(3.6, 0.34, 0.6, 0.007),
+            params: Vec4::new(3.6, 0.27, 0.6, 0.006),
             state: Vec4::new(1.0, 0.0, 0.0, 0.0),
         },
     }
@@ -240,7 +240,7 @@ fn build_board(
     }
     // Bronze inlay and a stepped plinth around the playing field.
     let plinth = mats.add(stone_material(StoneData {
-        base: rgb(0.1, 0.095, 0.09),
+        base: rgb(0.075, 0.07, 0.066),
         params: Vec4::new(0.9, 0.5, 0.4, 0.01),
         ..army(Side::White)
     }));
@@ -290,7 +290,7 @@ fn build_hall(
         ..army(Side::White)
     }));
     let flags = mats.add(stone_material(StoneData {
-        base: rgb(0.13, 0.125, 0.12),
+        base: rgb(0.085, 0.082, 0.08),
         vein: rgb(0.04, 0.04, 0.04),
         params: Vec4::new(0.8, 0.6, 0.5, 0.018),
         state: Vec4::new(0.0, 0.0, 1.0, 0.0),
@@ -354,7 +354,7 @@ fn build_hall(
     };
     let moonlit = std_mats.add(StandardMaterial {
         base_color: Color::BLACK,
-        emissive: LinearRgba::rgb(0.55, 0.95, 1.7) * 1.3,
+        emissive: LinearRgba::rgb(0.1, 0.2, 0.42),
         cull_mode: None,
         ..default()
     });
@@ -434,7 +434,7 @@ fn build_orrery(
         emissive: LinearRgba::rgb(26.0, 12.0, 3.8),
         ..default()
     });
-    let centre = Vec3::new(0.0, 7.6, 0.0);
+    let centre = Vec3::new(0.0, 10.2, 0.0);
     commands.spawn((
         Mesh3d(meshes.add(Sphere::new(0.42).mesh().ico(4).unwrap())),
         MeshMaterial3d(sun),
@@ -535,7 +535,7 @@ fn build_lights(mut commands: Commands) {
             shadow_normal_bias: 1.2,
             ..default()
         },
-        Transform::from_xyz(2.6, 9.6, 3.4).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(4.2, 8.6, 2.6).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     // Moonlight through the windows gives a cool rim and visible shafts.
     commands.spawn((
@@ -555,7 +555,7 @@ fn build_lights(mut commands: Commands) {
         Transform::from_xyz(-12.0, 9.0, -7.5).looking_at(Vec3::new(0.0, 0.3, 0.0), Vec3::Y),
     ));
     commands.spawn((
-        FogVolume { density_factor: 0.022, scattering: 0.5, absorption: 0.12, ..default() },
+        FogVolume { density_factor: 0.009, scattering: 0.5, absorption: 0.12, ..default() },
         Transform::from_xyz(0.0, 5.5, 0.0).with_scale(Vec3::new(26.0, 13.0, 26.0)),
     ));
 }

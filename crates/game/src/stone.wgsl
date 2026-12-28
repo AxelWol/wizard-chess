@@ -22,7 +22,7 @@ struct Stone {
     glow: vec4<f32>,
     // scale, roughness, vein amount, bump strength
     params: vec4<f32>,
-    // ember level, crack glow, wetness, unused
+    // ember level, crack glow, wetness, 1 for broken pieces
     state: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> stone: Stone;
@@ -91,13 +91,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var rough = clamp(stone.params.y + (grain - 0.45) * 0.3 + pits * 0.3 + grime * 0.25 - vein * 0.1, 0.06, 1.0);
 
     // Bronze: bright on edges, tarnished in recesses.
-    let patina = smoothstep(0.35, 0.75, drift * 0.8 + (1.0 - ao) * 0.7 + pits * 0.2 - wear * 0.25);
+    let patina = smoothstep(0.45, 0.95, drift * 0.8 + (1.0 - ao) * 0.7 + pits * 0.2 - wear * 0.25);
     let bronze = mix(stone.trim_color.rgb * (0.8 + 0.4 * grain), stone.trim_color.rgb * vec3(0.22, 0.3, 0.27), patina);
     color = mix(color, bronze, metal);
     rough = mix(rough, clamp(0.24 + 0.35 * patina + 0.2 * (grain - 0.4), 0.1, 1.0), metal);
 
     // Standing water darkens and polishes.
-    let wet = stone.state.z * smoothstep(0.42, 0.62, fbm(in.world_position.xyz * 0.55 + 3.0, 3, foot));
+    var wet = 0.0;
+    if stone.state.z > 0.0 {
+        wet = stone.state.z * smoothstep(0.42, 0.62, fbm(in.world_position.xyz * 0.55 + 3.0, 3, foot));
+    }
     color *= 1.0 - 0.5 * wet;
     rough = mix(rough, 0.05, wet);
 
@@ -119,10 +122,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let heat = stone.state.x;
     let crack = pow(clamp(ridge, 0.0, 1.0), 40.0) * stone.state.y * (1.0 - metal);
     let flicker = 0.75 + 0.5 * noise(wp * 9.0 + local * 4.0);
-    let hot = ember * heat * flicker + crack;
-    pbr.material.base_color = vec4(mix(color, vec3(0.02), ember * 0.8), 1.0);
+    // Broken faces glow through a web of cracks; eyes and windows glow evenly.
+    let web = pow(clamp(1.0 - abs(fbm(p * 4.0 + 11.0, 4, foot * 4.0) * 2.0 - 0.95), 0.0, 1.0), 9.0);
+    let raw = ember * stone.state.w;
+    let hot = ember * heat * flicker * mix(1.0, web * 1.3 + 0.015, stone.state.w) + crack;
+    pbr.material.base_color = vec4(mix(color, vec3(0.02), (ember - raw) * 0.8), 1.0);
     pbr.material.perceptual_roughness = mix(rough, 0.85, ember);
-    pbr.material.metallic = metal * (1.0 - ember);
+    pbr.material.metallic = metal * 0.82 * (1.0 - ember);
     pbr.material.reflectance = vec3(0.5);
     pbr.diffuse_occlusion = pbr.diffuse_occlusion * ao;
     pbr.specular_occlusion = pbr.specular_occlusion * mix(ao, 1.0, 0.25);

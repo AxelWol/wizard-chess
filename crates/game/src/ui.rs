@@ -76,6 +76,7 @@ enum Act {
     NextRound,
     Sound,
     AutoCam,
+    Picture,
     Fullscreen,
     Quit,
 }
@@ -103,6 +104,9 @@ enum Live {
     Status,
     Hints,
 }
+/// True while the controller was the last thing used.
+#[derive(Resource, Default)]
+struct PadInHand(bool);
 #[derive(Component)]
 struct Plaque(Side);
 #[derive(Component)]
@@ -116,11 +120,12 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Ui { screen: Screen::Title, dirty: true, focus: 0, age: 0 })
             .insert_resource(UiScale(1.0))
+            .init_resource::<PadInHand>()
             .add_systems(PreStartup, load_fonts)
             .add_systems(Startup, build_hud)
             .add_systems(
                 Update,
-                (scale, hotkeys, navigate, rebuild, restyle, hud, letterbox).chain(),
+                (scale, whose_hand, hotkeys, navigate, rebuild, restyle, hud, letterbox).chain(),
             );
     }
 }
@@ -132,6 +137,20 @@ fn load_fonts(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
         bold: add(include_bytes!("../assets/fonts/LibertinusSerif-Semibold.otf")),
         italic: add(include_bytes!("../assets/fonts/LibertinusSerif-Italic.otf")),
     });
+}
+
+fn whose_hand(
+    mut hand: ResMut<PadInHand>, pads: Query<&Gamepad>, new: Query<(&Name, &Gamepad), Added<Gamepad>>,
+    keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>,
+) {
+    for (name, p) in &new {
+        info!("controller: {name} (vendor {:04x?})", p.vendor_id());
+    }
+    if pads.iter().any(|p| p.get_just_pressed().next().is_some() || p.left_stick().length() > 0.5) {
+        hand.0 = true;
+    } else if keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some() {
+        hand.0 = false;
+    }
 }
 
 fn scale(window: Single<&Window, With<PrimaryWindow>>, mut s: ResMut<UiScale>) {
@@ -296,6 +315,7 @@ fn rebuild(
             items.extend([
                 (format!("Guided camera: {}", on(director.auto)), Act::AutoCam),
                 (format!("Sound: {}", on(mixer.on)), Act::Sound),
+                (format!("Picture: {}", if director.fast { "fast" } else { "rich" }), Act::Picture),
                 ("Toggle full screen".into(), Act::Fullscreen),
                 ("How to play".into(), Act::Go(Screen::Help)),
                 ("Leave the match".into(), Act::Wish(Wish::Leave)),
@@ -594,6 +614,10 @@ fn navigate(
             director.auto = !director.auto;
             ui.dirty = true;
         }
+        Act::Picture => {
+            director.fast = !director.fast;
+            ui.dirty = true;
+        }
         Act::Fullscreen => toggle_fullscreen(&mut window),
         Act::Quit => {
             exit.write(AppExit::Success);
@@ -686,7 +710,7 @@ fn build_hud(mut commands: Commands, f: Res<Fonts>) {
                     Live::Status,
                 ));
                 c.spawn((
-                    text(&f.body, "", 15.0, ASH),
+                    text(&f.body, "", 16.0, BONE),
                     TextShadow { offset: Vec2::splat(1.0), color: Color::BLACK },
                     Live::Hints,
                 ));
@@ -697,7 +721,7 @@ fn build_hud(mut commands: Commands, f: Res<Fonts>) {
 #[allow(clippy::type_complexity)]
 fn hud(
     m: Option<Res<Match>>, director: Res<Director>, stage: Res<Stage>, thinker: Res<Thinker>,
-    bracket: Res<Bracket>, pads: Query<&Gamepad>,
+    bracket: Res<Bracket>, hand: Res<PadInHand>,
     mut root: Single<&mut Visibility, (With<HudRoot>, Without<Calm>)>,
     mut calm: Query<&mut Visibility, With<Calm>>,
     mut texts: Query<(&Live, &mut Text, &mut TextColor)>,
@@ -776,8 +800,8 @@ fn hud(
                 }
             }
             Live::Hints => {
-                let pad = !pads.is_empty();
-                match (stage.fighting, m.human_turn() && !stage.busy(), pad) {
+                let pad = hand.0;
+                match (stage.fighting, m.human_turn() && !stage.busy() && m.game.outcome.is_none(), pad) {
                     (true, _, true) => "A  skip".into(),
                     (true, _, false) => "Click to skip".into(),
                     (_, true, true) => "A choose    B cancel    Y hint    X take back    RB next piece    Menu pause".into(),

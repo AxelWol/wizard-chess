@@ -147,7 +147,7 @@ fn setup(
         go: glow(&look.glow_disc, 0.35, 1.3, 1.5),
         strike: glow(&look.glow_ring, 4.2, 0.4, 0.15),
         cursor: glow(&look.glow_square, 2.4, 2.0, 1.3),
-        last: glow(&look.glow_square, 0.5, 0.36, 0.12),
+        last: glow(&look.glow_square, 0.34, 0.2, 0.05),
         danger: glow(&look.glow_square, 3.2, 0.2, 0.06),
         hint: glow(&look.glow_ring, 0.6, 2.6, 0.9),
     };
@@ -309,11 +309,13 @@ fn pick(ray: Ray3d, m: &Match) -> Option<Sq> {
             }
         }
     }
-    if let Some((_, s)) = best {
-        return Some(s);
-    }
     let d = -ray.origin.y / ray.direction.y;
-    (d > 0.0).then(|| ray.get_point(d)).and_then(square_at)
+    let ground = (d > 0.0).then(|| ray.get_point(d)).and_then(square_at);
+    let Some((_, s)) = best else { return ground };
+    // With a piece in hand, a legal target square wins over a statue in front of it.
+    let targets = m.picked.map(|p| m.game.moves_from(p)).unwrap_or_default();
+    let legal = |q: Sq| targets.iter().any(|t| t.to == q);
+    if !legal(s) && ground.is_some_and(legal) { ground } else { Some(s) }
 }
 
 #[allow(clippy::too_many_arguments)]

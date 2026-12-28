@@ -582,11 +582,11 @@ fn perform(
                     let at = ground - a.dir * 0.16 + Vec3::Y * h;
                     bursts.write(Burst {
                         kind: Fx::Ember, at, dir: -a.dir * 0.4 + Vec3::Y * 0.5, spread: 1.0,
-                        speed: 2.4, count: 34, size: 0.022,
+                        speed: 2.8, count: 60, size: 0.011,
                     });
                     bursts.write(Burst {
                         kind: blood, at, dir: a.dir * 0.5 + Vec3::Y * 0.4, spread: 0.7,
-                        speed: 2.0, count: 26, size: 0.032,
+                        speed: 2.2, count: 50, size: 0.015,
                     });
                     bursts.write(dust(at, 5, 0.2));
                     sounds.write(Play(Sfx::Clash));
@@ -613,7 +613,7 @@ fn perform(
                     a.wounds.push((local.y, local.x, 1.5));
                     bursts.write(Burst {
                         kind: blood, at: world.translation, dir: Vec3::Y + a.dir * 0.3,
-                        spread: 0.6, speed: 2.8, count: 60, size: 0.034,
+                        spread: 0.6, speed: 2.8, count: 120, size: 0.016,
                     });
                     sounds.write(Play(Sfx::Sever));
                     shake(0.5, &mut director);
@@ -631,7 +631,7 @@ fn perform(
                     bursts.write(dust(ground + Vec3::Y * 0.4, 34, 0.5));
                     bursts.write(Burst {
                         kind: blood, at: ground + Vec3::Y * 0.5, dir: Vec3::Y * 0.7 + a.dir * 0.4,
-                        spread: 1.0, speed: 3.6, count: 150, size: 0.036,
+                        spread: 1.0, speed: 3.6, count: 220, size: 0.017,
                     });
                     sounds.write(Play(Sfx::Shatter));
                     shake(1.0, &mut director);
@@ -655,7 +655,7 @@ fn perform(
                     kind: blood,
                     at: ground + twist * Vec3::new(w.1, 0.0, 0.0) + Vec3::Y * (w.0 + drop),
                     dir: Vec3::Y * 0.8 + side * w.1.signum() * (w.1.abs() > 0.01) as u32 as f32 * 0.5,
-                    spread: 0.3, speed: 1.9, count: 3, size: 0.03,
+                    spread: 0.3, speed: 1.9, count: 6, size: 0.014,
                 });
             }
         }
@@ -715,7 +715,9 @@ fn shatter(
     statues: &Query<&mut Statue>, globals: &Query<&GlobalTransform>,
 ) {
     let Ok(s) = statues.get(foe) else { return };
-    let hot = mats.add(stone_material(army(side)));
+    let mut broken = army(side);
+    broken.state.w = 1.0;
+    let hot = mats.add(stone_material(broken));
     cooling.0.push((hot.clone(), 1.5));
     let torso = s.joints[Torso as usize]
         .and_then(|e| globals.get(e).ok())
@@ -776,13 +778,13 @@ fn fight_shot(
     let u = (ft / len).clamp(-0.2, 1.0);
     let at = |d: f32, s: f32, h: f32| mid + dir * d + side * s + Vec3::Y * h;
     let (id, eye, look, fov) = if u < 0.24 {
-        (0, at(-0.2 + ft * 0.12, 2.3, tall * 0.55), mid + Vec3::Y * tall * 0.5, 0.72)
+        (0, at(-0.2 + ft * 0.12, 3.0, tall * 0.62), mid + Vec3::Y * tall * 0.5, 0.72)
     } else if u < 0.46 {
         // Over the attacker's shoulder.
-        (1, at(-1.35, 0.75, ha * 0.95), foe + Vec3::Y * hv * 0.55, 0.68)
+        (1, at(-1.75, 1.05, ha * 1.08), foe + Vec3::Y * hv * 0.55, 0.68)
     } else if u < 0.68 {
         // From the floor, looking up at the killing stroke.
-        (2, at(1.15, 1.25 - ft * 0.05, 0.16), mid + Vec3::Y * tall * 0.52, 0.85)
+        (2, at(1.2, 1.7 - ft * 0.05, 0.2), mid + Vec3::Y * tall * 0.52, 0.85)
     } else {
         (3, at(-0.1 - (ft - len * 0.68) * 0.15, 2.7, tall * 0.8), mid + Vec3::Y * tall * 0.3, 0.75)
     };

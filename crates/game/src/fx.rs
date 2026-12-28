@@ -218,7 +218,7 @@ fn particles(
                     t.rotation = Quat::from_mat3(&Mat3::from_cols(x, side.cross(x), side));
                 }
                 let s = p.size * (1.0 - k * 0.6);
-                t.scale = Vec3::new(s * (1.0 + flat.length() * 1.3), s, s);
+                t.scale = Vec3::new(s * (1.0 + flat.length() * 2.2), s, s);
             }
         }
         t.translation += p.vel * dt;

@@ -39,13 +39,16 @@ pub struct Director {
     pub shake: f32,
     /// Pointer is over a panel, so wheel and drag belong to the UI.
     pub blocked: bool,
+    /// Drops ambient occlusion, light shafts and lens blur for speed.
+    pub fast: bool,
     now: Option<Shot>,
 }
 impl Default for Director {
     fn default() -> Self {
         Director {
             yaw: 0.0, pitch: 0.72, dist: 10.2, home: 0.0, auto: true, menu: true, fight: None,
-            tour: VecDeque::new(), shake: 0.0, blocked: false, now: None,
+            tour: VecDeque::new(), shake: 0.0, blocked: false,
+            fast: false, now: None,
         }
     }
 }
@@ -67,7 +70,19 @@ impl Plugin for CameraPlugin {
         app.init_resource::<Director>()
             .add_systems(Startup, spawn)
             .add_systems(Update, (steer, direct).chain());
+        #[cfg(not(feature = "webgl"))]
+        app.add_systems(Update, picture);
     }
+}
+
+/// Deepens shadows and adds a little colour back after tone mapping.
+fn grading() -> bevy::render::view::ColorGrading {
+    let mut g = bevy::render::view::ColorGrading::default();
+    g.global.post_saturation = 1.06;
+    for s in g.all_sections_mut() {
+        s.contrast = 1.085;
+    }
+    g
 }
 
 fn spawn(mut commands: Commands, look: Res<Look>) {
@@ -78,35 +93,52 @@ fn spawn(mut commands: Commands, look: Res<Look>) {
         Bloom { intensity: 0.16, ..Bloom::NATURAL },
         Projection::Perspective(PerspectiveProjection { fov: 0.8, near: 0.05, far: 60.0, ..default() }),
         Transform::from_xyz(0.0, 6.0, 12.0).looking_at(Vec3::ZERO, Vec3::Y),
-        bevy::camera::Exposure { ev100: 9.6 },
+        bevy::camera::Exposure { ev100: 9.5 },
+        grading(),
     ));
     let _ = &look;
     #[cfg(not(feature = "webgl"))]
     {
         use bevy::anti_alias::taa::TemporalAntiAliasing;
-        use bevy::light::{GeneratedEnvironmentMapLight, VolumetricFog};
-        use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
+        use bevy::light::GeneratedEnvironmentMapLight;
         cam.insert((
             Msaa::Off,
             TemporalAntiAliasing::default(),
-            bevy::pbr::ScreenSpaceAmbientOcclusion::default(),
             GeneratedEnvironmentMapLight {
                 environment_map: look.environment.clone(),
-                intensity: 520.0,
-                ..default()
-            },
-            VolumetricFog { ambient_intensity: 0.0, step_count: 40, jitter: 0.5, ..default() },
-            DepthOfField {
-                mode: DepthOfFieldMode::Bokeh,
-                focal_distance: 10.0,
-                aperture_f_stops: 1.4,
-                max_depth: 40.0,
+                intensity: 900.0,
                 ..default()
             },
         ));
     }
     #[cfg(feature = "webgl")]
     cam.insert(Msaa::Sample4);
+}
+
+/// Adds or removes the costly effects when the picture setting changes.
+#[cfg(not(feature = "webgl"))]
+fn picture(
+    d: Res<Director>, cam: Single<Entity, With<Camera3d>>, mut commands: Commands,
+    mut now: Local<Option<bool>>,
+) {
+    use bevy::light::VolumetricFog;
+    use bevy::pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel};
+    if *now == Some(d.fast) {
+        return;
+    }
+    *now = Some(d.fast);
+    let mut c = commands.entity(*cam);
+    if d.fast {
+        c.remove::<(VolumetricFog, ScreenSpaceAmbientOcclusion)>();
+    } else {
+        c.insert((
+            VolumetricFog { ambient_intensity: 0.0, step_count: 24, jitter: 0.5, ..default() },
+            ScreenSpaceAmbientOcclusion {
+                quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Medium,
+                ..default()
+            },
+        ));
+    }
 }
 
 fn steer(
@@ -149,12 +181,12 @@ fn steer(
 
 fn direct(
     mut d: ResMut<Director>, time: Res<Time>,
-    cam: Single<(&mut Transform, &mut Projection), With<Camera3d>>,
-    #[cfg(not(feature = "webgl"))] mut dof: Single<&mut bevy::post_process::dof::DepthOfField>,
+    cam: Single<(Entity, &mut Transform, &mut Projection), With<Camera3d>>,
+    mut commands: Commands,
 ) {
     let dt = time.delta_secs().min(0.05);
     let t = time.elapsed_secs();
-    let (mut place, mut lens) = cam.into_inner();
+    let (camera, mut place, mut lens) = cam.into_inner();
 
     // Swing the short way round to the current home seat.
     let gap = (d.home - d.yaw + PI).rem_euclid(TAU) - PI;
@@ -213,9 +245,22 @@ fn direct(
         let widen = (1.25 / p.aspect_ratio).max(1.0);
         p.fov = 2.0 * ((now.fov * 0.5).tan() * widen).atan();
     }
+    #[cfg(feature = "webgl")]
+    let _ = (camera, &mut commands);
     #[cfg(not(feature = "webgl"))]
     {
-        dof.focal_distance = now.eye.distance(now.look);
-        dof.aperture_f_stops = if want.id >= 100 { 1.0 } else { 2.0 };
+        // Lens blur only matters up close, and it is costly, so wide views skip it.
+        use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
+        if !d.fast && (want.id > 0 || d.menu) {
+            commands.entity(camera).insert(DepthOfField {
+                mode: DepthOfFieldMode::Bokeh,
+                focal_distance: now.eye.distance(now.look),
+                aperture_f_stops: 1.2,
+                max_depth: 40.0,
+                ..default()
+            });
+        } else {
+            commands.entity(camera).remove::<DepthOfField>();
+        }
     }
 }
