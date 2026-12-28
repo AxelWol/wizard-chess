@@ -5,6 +5,8 @@ members = ["crates/chess-core", "crates/game"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/axelwol/wizard-chess"
 
 # Dependencies are always optimised, so debug builds stay playable.
 [profile.dev]

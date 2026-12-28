@@ -7,6 +7,9 @@ with the loser cut apart and shattered.
 Stonewake is an original game. The setting, names, statues, sounds and music were made for
 it, and it is not connected to any book, film or series.
 
+It runs on Windows and in the browser, with mouse, keyboard, touch or an Xbox controller.
+The [manual](MANUAL.md) explains how to play.
+
 ## Play
 
 | Mode | What it is |
@@ -48,9 +51,12 @@ A controller can be connected at any time. On Windows it also rumbles on heavy b
 
 ## Build
 
-Needs Rust 1.89 or newer and, on Windows, the Visual Studio C++ build tools.
+Needs Rust 1.89 or newer and, on Windows, the Visual Studio C++ build tools. The browser version
+also needs `rustup target add wasm32-unknown-unknown`.
 
 ```powershell
+git clone https://github.com/axelwol/wizard-chess.git
+cd wizard-chess
 cargo run --release -p wizard-chess      # Windows
 .\build-web.ps1                          # browser version, into .\dist
 .\serve-web.ps1                          # then open http://localhost:8080
@@ -81,10 +87,17 @@ cargo test --release
 ```
 
 The tests check move generation against published perft counts, draw rules, notation, clocks,
-brackets, and that the computer finds mates and that a stronger level beats a weaker one. Every lesson is checked to be
-solvable and to show what it claims.
+brackets, that the computer finds mates, and that a stronger level beats a weaker one. Every
+lesson is checked to be solvable and to show what it claims.
 
-## Licences
+## Contributing
 
-The interface uses Libertinus Serif under the SIL Open Font License; see
-`crates/game/assets/fonts/OFL.txt`.
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+
+Stonewake is released under the [MIT licence](LICENSE.md).
+
+The interface font, Libertinus Serif, is not covered by it. The font is under the
+[SIL Open Font License](crates/game/assets/fonts/OFL.txt).
