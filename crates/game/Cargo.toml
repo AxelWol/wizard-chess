@@ -1,0 +1,19 @@
+[package]
+name = "wizard-chess"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# Fallback renderer for browsers without WebGPU. Turns off compute-based effects.
+webgl = ["bevy/webgl2"]
+webgpu = ["bevy/webgpu"]
+
+[dependencies]
+chess-core = { path = "../chess-core" }
+bevy = { version = "0.18.1", default-features = false, features = [
+    "std", "async_executor", "bevy_asset", "bevy_log", "bevy_state", "bevy_window", "bevy_winit",
+    "bevy_gilrs", "multi_threaded", "3d_bevy_render", "ui_bevy_render", "bevy_audio", "wav",
+    "bluenoise_texture",
+] }
